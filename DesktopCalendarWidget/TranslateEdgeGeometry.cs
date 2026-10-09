@@ -132,6 +132,16 @@ internal static class TranslateEdgeGeometry
     }
 
     /// <summary>
+    /// 该不该收起。光标位置是唯一判据，鼠标事件只负责把「可能出错了」通知进来。
+    ///
+    /// 事件本身不可信：展开动画期间窄条是 Stretch 铺满整个窗口的，窗口在光标底下撑开的一瞬间
+    /// 命中测试落到窄条上，正文会抛一次 MouseLeave —— 那时光标明明还在窗口里，
+    /// 只听事件的话窗口会在 400 毫秒后无缘无故塌掉。
+    /// </summary>
+    public static bool ShouldAutoHide(bool docked, bool pointerDown, bool pointerInside) =>
+        docked && !pointerDown && !pointerInside;
+
+    /// <summary>
     /// 收展动画用的缩放比例：窄条相对展开窗口在两条轴上的占比。
     ///
     /// 竖贴时 X 是厚度比、Y 是长度比，横贴则反过来，两轴不能共用一个数。

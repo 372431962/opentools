@@ -325,6 +325,8 @@ public partial class TranslateWindow : Window
         // 两块内容都要在动画前就位：WPF 不给 Collapsed 的元素测起点，中途切可见会闪一下。
         BodyHost.Visibility = Visibility.Visible;
         DockTab.Visibility = Visibility.Visible;
+        // 收起时窄条就是全部界面，得能点。展开时相反，见 Reveal。
+        DockTab.IsHitTestVisible = true;
 
         StartTransition(rect, collapsed: true);
     }
@@ -346,6 +348,11 @@ public partial class TranslateWindow : Window
         collapsedToTab = false;
         BodyHost.Visibility = Visibility.Visible;
         DockTab.Visibility = Visibility.Visible;
+        // 根因就在这：窄条是 Stretch 铺满窗口的，展开动画期间它压在正文上面。
+        // 窗口在光标底下撑开的一瞬间命中测试落到窄条上，正文会抛一次 MouseLeave，
+        // 收起计时随之开跑 —— 于是往顶栏移鼠标窗口就塌。展开时窄条正在淡出，没人需要点它，
+        // 直接让它不参与命中测试，正文才拿得到鼠标。
+        DockTab.IsHitTestVisible = false;
 
         StartTransition(expandedRect, collapsed: false);
     }
@@ -480,8 +487,18 @@ public partial class TranslateWindow : Window
         BodyHost.Opacity = pendingCollapsed ? 0d : 1d;
         DockTab.Opacity = pendingCollapsed ? 1d : 0d;
         // 收起后正文彻底摘掉，免得它以全不透明挡在窄条底下继续吃鼠标。
-        if (pendingCollapsed) BodyHost.Visibility = Visibility.Collapsed;
-        else DockTab.Visibility = Visibility.Collapsed;
+        if (pendingCollapsed)
+        {
+            BodyHost.Visibility = Visibility.Collapsed;
+            DockTab.IsHitTestVisible = true;
+        }
+        else
+        {
+            DockTab.Visibility = Visibility.Collapsed;
+            // 展开到位后窄条虽然看不见了，仍要保持不参与命中测试：
+            // 它是 Stretch 的，哪天又被摆成 Visible 就会重新盖住整窗抢鼠标。
+            DockTab.IsHitTestVisible = false;
+        }
     }
 
     private void DockTab_MouseEnter(object sender, MouseEventArgs e)
@@ -492,18 +509,27 @@ public partial class TranslateWindow : Window
 
     private void DockTab_MouseLeave(object sender, MouseEventArgs e) => revealTimer.Stop();
 
+    private void BodyHost_MouseEnter(object sender, MouseEventArgs e) => hideTimer.Stop();
+
+    /// <summary>
+    /// 离开窗口才收起。事件只是提示，判断依据是光标此刻的真实位置。
+    ///
+    /// 之前只听 MouseLeave，结果往顶栏移鼠标窗口也会收：展开动画期间窄条 Stretch 铺满窗口，
+    /// 撑开的瞬间命中测试落到窄条上，正文抛了一次假的 MouseLeave。
+    /// 那时窄条已经 IsHitTestVisible=false 挡住了，判据也换成了光标位置，两道保险。
+    /// </summary>
     private void BodyHost_MouseLeave(object sender, MouseEventArgs e)
     {
-        // 没贴边的窗口没什么可收的，别白跑一个计时器。
-        if (collapsedToTab || dockEdge == DockEdge.None) return;
-        // 手指还按着就别收：收走的正是用户正在操作的东西。
-        if (pointerDown)
-        {
-            hideTimer.Stop();
-            return;
-        }
+        if (!ShouldAutoHide()) return;
         hideTimer.Start();
     }
+
+    /// <summary>窗口该收起吗。收起中不算，按住不算，光标还在窗口里也不算。</summary>
+    private bool ShouldAutoHide() =>
+        TranslateEdgeGeometry.ShouldAutoHide(
+            docked: dockEdge != DockEdge.None && !collapsedToTab,
+            pointerDown: pointerDown,
+            pointerInside: IsPointerInsideWindow());
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 

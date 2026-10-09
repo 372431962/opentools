@@ -878,6 +878,22 @@ internal static class Program
         {
             Equal(DockEdge.None, TranslateEdgeGeometry.Nearest(0, 0, 500, 396, default).Edge, "degenerate screen");
         });
+        Run("auto hide needs the pointer to be off the window", () =>
+        {
+            // 光标还在窗口里就收不得：展开动画期间窄条 Stretch 铺满整窗，
+            // 撑开的瞬间正文会收到一次假的 MouseLeave，那时人根本没移开鼠标。
+            True(!TranslateEdgeGeometry.ShouldAutoHide(true, false, pointerInside: true), "pointer still inside");
+            True(TranslateEdgeGeometry.ShouldAutoHide(true, false, pointerInside: false), "pointer left");
+        });
+        Run("auto hide stands down while a pointer is held", () =>
+        {
+            // 手指还按着就别收：收走的正是用户正在操作的东西。
+            True(!TranslateEdgeGeometry.ShouldAutoHide(true, true, pointerInside: false), "held");
+        });
+        Run("auto hide stands down when the window is not docked", () =>
+        {
+            True(!TranslateEdgeGeometry.ShouldAutoHide(false, false, pointerInside: false), "undocked");
+        });
         Run("the collapse scale matches the tab proportions on a vertical edge", () =>
         {
             var (x, y) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 500, 396);
