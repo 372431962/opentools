@@ -19,9 +19,6 @@ namespace DesktopCalendarWidget;
 
 public partial class MainWindow : Window
 {
-    private const int GwlExStyle = -20;
-    private const long WsExTransparent = 0x20L;
-    private const long WsExLayered = 0x80000L;
     private const int WmHotkey = 0x0312;
     private const uint ModAlt = 0x1;
     private const uint ModControl = 0x2;
@@ -67,14 +64,6 @@ public partial class MainWindow : Window
     private UpdateFlow? updateFlow;
     private WeatherScene? weatherScene;
 
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
-    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr value);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
-    private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
-    private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int value);
     [DllImport("user32.dll")]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
     [DllImport("user32.dll")]
@@ -1201,19 +1190,10 @@ public partial class MainWindow : Window
     {
         if (windowHandle == IntPtr.Zero) windowHandle = new WindowInteropHelper(this).Handle;
         if (windowHandle == IntPtr.Zero) return;
-        var style = ReadExtendedStyle(windowHandle);
-        style |= WsExLayered;
-        if (settings.IsClickThrough) style |= WsExTransparent;
-        else style &= ~WsExTransparent;
-        WriteExtendedStyle(windowHandle, style);
-    }
-
-    private static long ReadExtendedStyle(IntPtr handle) =>
-        IntPtr.Size == 8 ? GetWindowLongPtr(handle, GwlExStyle).ToInt64() : GetWindowLong32(handle, GwlExStyle);
-
-    private static void WriteExtendedStyle(IntPtr handle, long style)
-    {
-        if (IntPtr.Size == 8) SetWindowLongPtr(handle, GwlExStyle, new IntPtr(style));
-        else SetWindowLong32(handle, GwlExStyle, (int)style);
+        // 鼠标穿透必须配分层窗口，否则 WS_EX_TRANSPARENT 不生效。
+        NativeMethods.UpdateExtendedStyle(
+            windowHandle,
+            NativeMethods.WsExLayered | (settings.IsClickThrough ? NativeMethods.WsExTransparent : 0),
+            settings.IsClickThrough ? 0 : NativeMethods.WsExTransparent);
     }
 }

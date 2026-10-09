@@ -20,9 +20,9 @@
 
 ## 下载与使用
 
-当前版本 **1.9.0**（2026-10-09 发布）。
+当前版本 **1.9.1**（2026-10-09 发布）。
 
-1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.9.0 直接下载](https://github.com/372431962/opentools/releases/tag/v1.9.0)，选择 `DesktopCalendarWidget-1.9.0-win-x64.msi`。
+1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.9.1 直接下载](https://github.com/372431962/opentools/releases/tag/v1.9.1)，选择 `DesktopCalendarWidget-1.9.1-win-x64.msi`。
 2. 在 Windows 10/11 x64 上双击 MSI 安装。安装包包含 .NET 运行时，无需另装 .NET SDK。可从任意旧版本直接覆盖安装，用户数据与缓存保留。
 3. 从桌面或开始菜单的「桌面日历」快捷方式启动，通过挂件右上角「⋯」或托盘菜单打开设置。
 
@@ -52,6 +52,7 @@
 
 从挂件「⋯」菜单或托盘菜单打开「翻译」窗口：
 
+- **不占任务栏**：翻译窗不出现在任务栏上，也不进 Alt+Tab 切换列表，和主挂件保持一致。入口是挂件「⋯」菜单或托盘菜单里的「翻译」，关掉后从同一处重新打开。两处都隐藏需要两层配合：XAML 的 `ShowInTaskbar="False"` 清掉 `WS_EX_APPWINDOW`（任务栏按钮消失），再在 `SourceInitialized` 里补 `WS_EX_TOOLWINDOW`（Alt+Tab 过滤看的是这一位，不补就只做了一半）。
 - **自动识别方向**：输入中文给出英文，输入英文给出中文，无需手动切换；中英混合时按多数派方向处理，纯数字/符号提示不支持。
 - **交互**：停止输入 400ms 自动翻译，`Ctrl+Enter` 立即翻译，`⇄` 把译文换回输入框再翻一次，「复制」一键取走译文。
 - **窗口置顶**：右上角图钉开关，开启后该窗口显示在桌面所有软件窗口之上（`WS_EX_TOPMOST`），状态与窗口位置会记住。
@@ -246,7 +247,7 @@ dotnet build .\DesktopCalendarWidget.csproj -c Release
 dotnet run --project .\DesktopCalendarWidget.csproj
 ```
 
-版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.9.0**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
+版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.9.1**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
 
 ```powershell
 dotnet tool install --global wix --version 5.0.2

@@ -1,3 +1,10 @@
+## DesktopCalendarWidget 1.9.1
+
+翻译窗不再占用任务栏：原先它会在任务栏上占一个按钮，现已关闭。Alt+Tab 切换列表里同样不再出现 —— 这两处需要两层配合，XAML 的 `ShowInTaskbar="False"` 只清掉 `WS_EX_APPWINDOW`，而 Alt+Tab 的过滤看的是 `WS_EX_TOOLWINDOW`，所以在 `SourceInitialized` 里补上这一位，只改前者的话 Alt+Tab 里照样能切进来。主挂件本来就是这个行为，现在两个窗口一致。入口不变，仍是挂件「⋯」菜单或托盘菜单里的「翻译」。
+
+本地 MSI 可从 1.9.0 升级，用户数据与缓存保留。
+
+
 ## DesktopCalendarWidget 1.9.0
 
 天气默认数据源换成 uapis.cn（`https://uapis.cn/api/v1/misc/weather`，免注册、国内可达），一次响应同时给实况与 7 天预报。它直接认中文地名，用户精确到区/县的设置照样保得住 —— 「天河区」能解析出广州市 · 天河区。要注意它只认地名不认坐标，所以传给它的经纬度会被主动丢掉。

@@ -5,7 +5,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Width="500" Height="396" MinWidth="420" MinHeight="300"
         WindowStartupLocation="Manual" Background="{StaticResource WindowBackground}"
-        ShowInTaskbar="True" Icon="/Assets/app.ico"
+        ShowInTaskbar="False" Icon="/Assets/app.ico"
         WindowStyle="None" ResizeMode="CanResize"
         PreviewTouchUp="Window_PreviewTouchUp" PreviewMouseUp="Window_PreviewMouseUp"
         Title="{x:Static loc:Loc.TranslateTitle}">

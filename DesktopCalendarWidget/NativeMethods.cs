@@ -53,6 +53,55 @@ internal static class NativeMethods
         public int Y;
     }
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr value);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int value);
+
+    private const int GwlExStyle = -20;
+
+    /// <summary>分层窗口。鼠标穿透必须配它，否则 WS_EX_TRANSPARENT 不生效。</summary>
+    internal const long WsExLayered = 0x00080000L;
+
+    /// <summary>鼠标穿透：命中测试直接跳过这个窗口。</summary>
+    internal const long WsExTransparent = 0x00000020L;
+
+    /// <summary>
+    /// 工具窗口：不进任务栏，也不进 ALT+TAB 切换列表（MSDN 对该样式有明文）。
+    ///
+    /// 注意 <c>Window.ShowInTaskbar = false</c> **并不**设这一位，它只是清掉 WS_EX_APPWINDOW，
+    /// 结果是任务栏按钮没了、Alt+Tab 里照样在。要让两者都消失必须显式补上。
+    /// </summary>
+    internal const long WsExToolWindow = 0x00000080L;
+
+    /// <summary>
+    /// 读窗口的扩展样式。取不到时返回 0，调用方照常写回只会把样式清空，
+    /// 所以失败时直接返回 false 让调用方别动窗口。
+    /// </summary>
+    internal static bool TryGetExtendedStyle(IntPtr handle, out long style)
+    {
+        style = IntPtr.Size == 8 ? GetWindowLongPtr(handle, GwlExStyle).ToInt64() : GetWindowLong32(handle, GwlExStyle);
+        return handle != IntPtr.Zero;
+    }
+
+    /// <summary>往扩展样式里并上或清掉若干位。</summary>
+    internal static bool UpdateExtendedStyle(IntPtr handle, long add, long remove)
+    {
+        if (handle == IntPtr.Zero || !TryGetExtendedStyle(handle, out var style)) return false;
+        style |= add;
+        style &= ~remove;
+        if (IntPtr.Size == 8) SetWindowLongPtr(handle, GwlExStyle, new IntPtr(style));
+        else SetWindowLong32(handle, GwlExStyle, (int)style);
+        return true;
+    }
+
     /// <summary>
     /// 系统光标位置（屏幕坐标）。
     ///

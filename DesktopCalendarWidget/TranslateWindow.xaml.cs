@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Animatable = System.Windows.Media.Animation.Animatable;
@@ -112,6 +113,14 @@ public partial class TranslateWindow : Window
         {
             debounceTimer.Stop();
             _ = RunAsync();
+        };
+        // 任务栏与 Alt+Tab 都不出现。XAML 里的 ShowInTaskbar="False" 只负责前者：
+        // 它清掉的是 WS_EX_APPWINDOW，而 Alt+Tab 的过滤看的是 WS_EX_TOOLWINDOW，
+        // 所以必须在这里补上，否则窗口照样能从 Alt+Tab 切进来。
+        SourceInitialized += (_, _) =>
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            NativeMethods.UpdateExtendedStyle(handle, add: NativeMethods.WsExToolWindow, remove: 0);
         };
         Closing += TranslateWindow_Closing;
     }
