@@ -632,6 +632,22 @@ internal static class Program
             Equal("上海", restored.WeatherCity, "city");
             Equal(null, restored.WeatherLocation, "legacy location stays empty");
         });
+        Run("settings from before the dock feature load as undocked", () =>
+        {
+            // 1.7.0 写下的 settings.json 里没有这个字段，反序列化必须退回 None，
+            // 否则窗口会拿着空字符串去解析贴边方向，落进一个认不出来的分支。
+            var restored = System.Text.Json.JsonSerializer.Deserialize<WidgetSettings>(
+                """{"TranslateLeft":120,"TranslateTop":80,"TranslateWidth":560,"TranslateHeight":421}""");
+            True(restored is not null, "settings loaded");
+            Equal("None", restored!.TranslateDockEdge, "undocked");
+        });
+        Run("the dock edge survives a settings round trip", () =>
+        {
+            var settings = new WidgetSettings { TranslateDockEdge = "Right" };
+            var json = System.Text.Json.JsonSerializer.Serialize(settings);
+            var restored = System.Text.Json.JsonSerializer.Deserialize<WidgetSettings>(json);
+            Equal("Right", restored!.TranslateDockEdge, "dock edge");
+        });
         Run("copy from transfers every persisted field", () =>
         {
             // 配置字段全是可写属性；任何一个加进 WidgetSettings 却忘了加进 CopyFrom 的字段，
