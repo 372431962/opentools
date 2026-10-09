@@ -132,6 +132,30 @@ internal static class TranslateEdgeGeometry
     }
 
     /// <summary>
+    /// 收展动画用的缩放比例：窄条相对展开窗口在两条轴上的占比。
+    ///
+    /// 竖贴时 X 是厚度比、Y 是长度比，横贴则反过来，两轴不能共用一个数。
+    /// 动画终点必须正好等于这个比例，正文淡出时才会和窄条严丝合缝地对上；
+    /// 写死一个常数的话，窗口尺寸一变（比如用户把窗口拉宽）就对不齐了。
+    /// </summary>
+    public static (double ScaleX, double ScaleY) CollapsedScale(
+        DockEdge edge, double expandedWidth, double expandedHeight)
+    {
+        // 竖贴：窄条 X 方向是厚度、Y 方向是长度。横贴则两条轴对调。
+        var thicknessX = Ratio(HiddenThickness, expandedWidth);
+        var lengthY = Ratio(TabLength, expandedHeight);
+        var lengthX = Ratio(TabLength, expandedWidth);
+        var thicknessY = Ratio(HiddenThickness, expandedHeight);
+        return edge is DockEdge.Top or DockEdge.Bottom
+            ? (lengthX, thicknessY)
+            : (thicknessX, lengthY);
+    }
+
+    /// <summary>窗口尺寸非正或窄条比窗口还大时比例会失去意义，一律退回 0 免得缩放翻转。</summary>
+    private static double Ratio(double small, double large) =>
+        large > 0 ? Math.Clamp(small / large, 0, 1) : 0;
+
+    /// <summary>
     /// <see cref="Collapsed"/> 的反函数：把窄条还原成展开窗口。贴边那一侧照旧咬在原处，
     /// 沿边方向退回展开窗口的中心。
     ///

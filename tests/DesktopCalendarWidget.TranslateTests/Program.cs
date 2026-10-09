@@ -878,6 +878,35 @@ internal static class Program
         {
             Equal(DockEdge.None, TranslateEdgeGeometry.Nearest(0, 0, 500, 396, default).Edge, "degenerate screen");
         });
+        Run("the collapse scale matches the tab proportions on a vertical edge", () =>
+        {
+            var (x, y) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 500, 396);
+            Equal(20d / 500, x, "thickness over width");
+            Equal(120d / 396, y, "tab length over height");
+        });
+        Run("the collapse scale swaps axes on a horizontal edge", () =>
+        {
+            // 横贴时窄条是横的：长边沿 X，短边沿 Y。两轴写反动画就会拉扁。
+            var (x, y) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Top, 500, 396);
+            Equal(120d / 500, x, "tab length over width");
+            Equal(20d / 396, y, "thickness over height");
+        });
+        Run("the collapse scale is never zero or inverted", () =>
+        {
+            // 动画终点除以这个比例做反向，比例一旦为 0 就会除出 Infinity，窄条直接消失。
+            var (x, y) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 0, 0);
+            True(x >= 0 && x <= 1, "x in range for a zero-sized window");
+            True(y >= 0 && y <= 1, "y in range for a zero-sized window");
+            var (big, tall) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 5, 5);
+            True(big <= 1 && tall <= 1, "a window smaller than the tab does not scale past 1");
+        });
+        Run("the collapse scale follows a resized window", () =>
+        {
+            // 比例得随窗口尺寸变，否则用户把窗口拉宽后正文和窄条就对不齐。
+            var (narrow, _) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 500, 396);
+            var (wide, _) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 1000, 396);
+            True(narrow > wide, "a wider window shrinks further to reach the same tab");
+        });
 
         Console.WriteLine($"{tests} tests, {assertions} assertions, {failures} failures");
         return failures == 0 ? 0 : 1;

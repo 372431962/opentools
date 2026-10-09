@@ -7,6 +7,7 @@
         WindowStartupLocation="Manual" Background="{StaticResource WindowBackground}"
         ShowInTaskbar="True" Icon="/Assets/app.ico"
         WindowStyle="None" ResizeMode="CanResize"
+        PreviewTouchUp="Window_PreviewTouchUp" PreviewMouseUp="Window_PreviewMouseUp"
         Title="{x:Static loc:Loc.TranslateTitle}">
     <!-- 不要标题栏，但仍要能拖边缘缩放：CaptionHeight=0 让顶部不当作标题栏，
          ResizeBorderThickness 保留窗口四边的缩放热区（拖动由顶栏自己处理）。 -->
@@ -15,8 +16,14 @@
                             CornerRadius="0" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
     <Grid>
+        <!-- 正文也带一个 LayoutTransform：收展时按窄条与展开窗口的比例缩放，
+             交叉淡化由 Opacity 驱动，动画结束后一并清掉。 -->
         <Border x:Name="BodyHost" Padding="12" BorderBrush="{StaticResource Border}" BorderThickness="1"
-                MouseLeave="BodyHost_MouseLeave">
+                Opacity="1" RenderTransformOrigin="0.5,0.5"
+                MouseLeave="BodyHost_MouseLeave" TouchDown="BodyHost_TouchDown">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="BodyScale" ScaleX="1" ScaleY="1"/>
+            </Border.RenderTransform>
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -86,12 +93,21 @@
         </Border>
 
         <!-- 贴边收起后留在屏幕边缘的就是这个窄条：竖贴竖条、横贴横条，「译」字跟着转正。
-             收起时窗口本身缩到窄条那么大，所以这里铺满即可。 -->
+             收起时窗口本身缩到窄条那么大，所以这里铺满即可。
+
+             收展动画在代码里驱动窗口几何，正文与窄条各自带一个 LayoutTransform 做缩放、
+             配 Opacity 交叉淡化。两者都必须先摆成 Visible 再动画，收起完成后才 Collapse ——
+             WPF 不给 Collapsed 的元素测不了动画起点。 -->
         <Border x:Name="DockTab" Visibility="Collapsed" Background="{StaticResource PanelBackground}"
                 BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="4"
                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                Opacity="0" RenderTransformOrigin="0.5,0.5"
                 MouseEnter="DockTab_MouseEnter" MouseLeave="DockTab_MouseLeave"
-                MouseLeftButtonDown="DockTab_MouseLeftButtonDown">
+                MouseLeftButtonDown="DockTab_MouseLeftButtonDown"
+                TouchDown="DockTab_TouchDown" TouchMove="DockTab_TouchMove">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="DockTabScale" ScaleX="1" ScaleY="1"/>
+            </Border.RenderTransform>
             <TextBlock x:Name="DockTabGlyph" Text="{x:Static loc:Loc.TranslateDockGlyph}" FontSize="13"
                        FontWeight="SemiBold" Foreground="{StaticResource Accent}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>

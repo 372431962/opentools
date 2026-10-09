@@ -14,6 +14,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
 
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT pt);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
 
@@ -48,6 +51,33 @@ internal static class NativeMethods
     {
         public int X;
         public int Y;
+    }
+
+    /// <summary>
+    /// 系统光标位置（屏幕坐标）。
+    ///
+    /// 判断指针还在不在窗口里必须用它，不能靠 WPF 的 Mouse.DirectlyOver：触摸抬起时
+    /// WPF 已经把悬停状态清掉了，问它只得到 null，分不出「还在窗口上」和「已经移开」。
+    /// </summary>
+    internal static bool TryGetCursorPosition(out double x, out double y)
+    {
+        x = 0;
+        y = 0;
+        try
+        {
+            if (!GetCursorPos(out var point)) return false;
+            x = point.X;
+            y = point.Y;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
