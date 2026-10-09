@@ -34,6 +34,23 @@
                 <TextBlock Text="{x:Static loc:Loc.WeatherDistrictAccuracy}" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#817B70"/>
                 <TextBlock Text="{x:Static loc:Loc.WeatherRefreshLabel}" Margin="0,12,0,6" Foreground="#817B70"/>
                 <ComboBox x:Name="WeatherRefreshCombo" MinWidth="240" HorizontalAlignment="Left"/>
+                <TextBlock Text="{x:Static loc:Loc.WeatherProviderLabel}" Margin="0,12,0,6" Foreground="#817B70"/>
+                <ComboBox x:Name="WeatherProviderCombo" MinWidth="320" HorizontalAlignment="Left"
+                          SelectionChanged="WeatherProviderCombo_SelectionChanged">
+                    <ComboBoxItem Content="{x:Static loc:Loc.WeatherProviderAuto}"/>
+                    <ComboBoxItem Content="{x:Static loc:Loc.WeatherProviderUapis}"/>
+                    <ComboBoxItem Content="{x:Static loc:Loc.WeatherProviderOpenWeatherMap}"/>
+                    <ComboBoxItem Content="{x:Static loc:Loc.WeatherProviderOpenMeteo}"/>
+                    <ComboBoxItem Content="{x:Static loc:Loc.WeatherProviderWttrIn}"/>
+                </ComboBox>
+                <TextBlock Text="{x:Static loc:Loc.WeatherProviderNote}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#817B70"/>
+                <StackPanel x:Name="WeatherApiKeyPanel" Margin="0,12,0,0">
+                    <TextBlock Text="{x:Static loc:Loc.WeatherApiKeyLabel}" Margin="0,0,0,6" Foreground="#817B70"/>
+                    <TextBox x:Name="WeatherApiKeyBox" MinWidth="320" HorizontalAlignment="Left"
+                             TextChanged="WeatherApiKeyBox_TextChanged"/>
+                    <TextBlock Text="{x:Static loc:Loc.WeatherApiKeyNote}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#817B70"/>
+                </StackPanel>
+                <TextBlock x:Name="WeatherProviderWarning" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#B44837" Visibility="Collapsed"/>
                 <Button x:Name="WeatherUpdateButton" Content="{x:Static loc:Loc.WeatherUpdateButton}" HorizontalAlignment="Left"
                         Margin="0,8,0,0" Padding="12,7" Click="WeatherUpdateButton_Click"/>
                 <TextBlock x:Name="WeatherStatus" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#817B70"/>

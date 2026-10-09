@@ -188,6 +188,16 @@ internal static class Loc
     public static string WeatherDistrictAccuracy => Get(nameof(WeatherDistrictAccuracy));
     public static string WeatherLocationPrivacy => Get(nameof(WeatherLocationPrivacy));
     public static string WeatherRefreshLabel => Get(nameof(WeatherRefreshLabel));
+    public static string WeatherProviderLabel => Get(nameof(WeatherProviderLabel));
+    public static string WeatherProviderAuto => Get(nameof(WeatherProviderAuto));
+    public static string WeatherProviderUapis => Get(nameof(WeatherProviderUapis));
+    public static string WeatherProviderOpenWeatherMap => Get(nameof(WeatherProviderOpenWeatherMap));
+    public static string WeatherProviderOpenMeteo => Get(nameof(WeatherProviderOpenMeteo));
+    public static string WeatherProviderWttrIn => Get(nameof(WeatherProviderWttrIn));
+    public static string WeatherProviderNote => Get(nameof(WeatherProviderNote));
+    public static string WeatherApiKeyLabel => Get(nameof(WeatherApiKeyLabel));
+    public static string WeatherApiKeyNote => Get(nameof(WeatherApiKeyNote));
+    public static string WeatherProviderKeyMissing => Get(nameof(WeatherProviderKeyMissing));
     public static string WeatherUpdateButton => Get(nameof(WeatherUpdateButton));
     public static string WeatherUpdating => Get(nameof(WeatherUpdating));
     public static string WeatherUpdatedFormat => Get(nameof(WeatherUpdatedFormat));

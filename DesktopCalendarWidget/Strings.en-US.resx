@@ -177,14 +177,24 @@ The existing local data is still in use.</value></data>
   <data name="WeatherNoLocations" xml:space="preserve"><value>No places found. Check the search term and try again.</value></data>
   <data name="WeatherChooseLocation" xml:space="preserve"><value>Choose a result to lock the district/county location; otherwise weather uses the city name.</value></data>
   <data name="WeatherSelectedLocation" xml:space="preserve"><value>Selected: {0} ({1:F4}, {2:F4})</value></data>
-  <data name="WeatherDistrictAccuracy" xml:space="preserve"><value>Weather uses the selected coordinates, typically accurate to district/county level.</value></data>
-  <data name="WeatherLocationPrivacy" xml:space="preserve"><value>The search term and selected coordinates are sent to Open-Meteo; Photon is tried when a district query has no result; city names are only used by the fallback weather provider.</value></data>
+  <data name="WeatherDistrictAccuracy" xml:space="preserve"><value>Typically accurate to district/county level: Open-Meteo and wttr.in use the selected coordinates, uapis.cn uses the selected place name.</value></data>
+  <data name="WeatherLocationPrivacy" xml:space="preserve"><value>The search term and selected coordinates are sent to Open-Meteo; Photon is tried when a district query has no result. The selected place name is sent to the active weather source (uapis.cn by default), and to OpenWeatherMap as well when a key is set.</value></data>
   <data name="WeatherRefreshLabel" xml:space="preserve"><value>Refresh every (minutes)</value></data>
+  <data name="WeatherProviderLabel" xml:space="preserve"><value>Weather source</value></data>
+  <data name="WeatherProviderAuto" xml:space="preserve"><value>Automatic (recommended)</value></data>
+  <data name="WeatherProviderUapis" xml:space="preserve"><value>uapis.cn (China, no sign-up)</value></data>
+  <data name="WeatherProviderOpenWeatherMap" xml:space="preserve"><value>OpenWeatherMap (API key required)</value></data>
+  <data name="WeatherProviderOpenMeteo" xml:space="preserve"><value>Open-Meteo (no sign-up)</value></data>
+  <data name="WeatherProviderWttrIn" xml:space="preserve"><value>wttr.in (no sign-up, 3 days only)</value></data>
+  <data name="WeatherProviderNote" xml:space="preserve"><value>Automatic tries uapis.cn, OpenWeatherMap (only when a key is set), Open-Meteo and wttr.in in turn, falling back on failure. If all of them fail the last cache is kept, so the calendar never goes blank.</value></data>
+  <data name="WeatherApiKeyLabel" xml:space="preserve"><value>OpenWeatherMap API key</value></data>
+  <data name="WeatherApiKeyNote" xml:space="preserve"><value>Leave empty to skip this source. Free sign-up at openweathermap.org covers 1000 calls a day, more than this app needs. The key is stored in plain text in settings.json, so do not use an account on a shared machine.</value></data>
+  <data name="WeatherProviderKeyMissing" xml:space="preserve"><value>OpenWeatherMap is selected but no API key was given, so weather will not update.</value></data>
   <data name="WeatherUpdateButton" xml:space="preserve"><value>&#8635; Update weather now</value></data>
   <data name="WeatherUpdating" xml:space="preserve"><value>Fetching weather...</value></data>
   <data name="WeatherUpdatedFormat" xml:space="preserve"><value>Weather updated ({0}, {1} days)</value></data>
   <data name="WeatherFailed" xml:space="preserve"><value>Weather update failed: {0}</value></data>
-  <data name="WeatherRangeNote" xml:space="preserve"><value>The free API forecasts 16 days ahead only; dates outside that range show no weather.</value></data>
+  <data name="WeatherRangeNote" xml:space="preserve"><value>Free sources have limited forecast horizons (uapis.cn 7 days, OpenWeatherMap 5, wttr.in 3, Open-Meteo 16); dates outside that range show no weather.</value></data>
   <data name="WeatherPrivacyNote" xml:space="preserve"><value>Weather is looked up by city; the city name is sent to a third-party service.</value></data>
   <data name="WeatherTooltipFormat" xml:space="preserve"><value>{0} {1}&#176;C ~ {2}&#176;C</value></data>
   <data name="WeatherPrecipFormat" xml:space="preserve"><value>precipitation {0}%</value></data>

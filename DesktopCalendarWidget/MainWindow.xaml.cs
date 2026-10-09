@@ -1179,7 +1179,9 @@ public partial class MainWindow : Window
         try
         {
             var maxAge = TimeSpan.FromMinutes(NormalizedRefreshMinutes(settings.WeatherRefreshMinutes));
-            await weatherService.LoadAsync(settings.WeatherCity, settings.WeatherLocation, maxAge, force);
+            await weatherService.LoadAsync(
+                settings.WeatherCity, settings.WeatherLocation,
+                settings.WeatherProvider, settings.WeatherApiKey, maxAge, force);
             // Map 没变但标记为过期时，也要更新图例，避免把旧城市数据当成实时天气。
             if (IsLoaded && (!ReferenceEquals(weatherService.Map, renderedWeatherMap) ||
                 weatherService.IsStale != renderedWeatherStale)) RenderCalendar();

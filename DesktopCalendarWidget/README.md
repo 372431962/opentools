@@ -20,9 +20,9 @@
 
 ## 下载与使用
 
-当前版本 **1.8.2**（2026-10-09 发布）。
+当前版本 **1.9.0**（2026-10-09 发布）。
 
-1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.8.2 直接下载](https://github.com/372431962/opentools/releases/tag/v1.8.2)，选择 `DesktopCalendarWidget-1.8.2-win-x64.msi`。
+1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.9.0 直接下载](https://github.com/372431962/opentools/releases/tag/v1.9.0)，选择 `DesktopCalendarWidget-1.9.0-win-x64.msi`。
 2. 在 Windows 10/11 x64 上双击 MSI 安装。安装包包含 .NET 运行时，无需另装 .NET SDK。可从任意旧版本直接覆盖安装，用户数据与缓存保留。
 3. 从桌面或开始菜单的「桌面日历」快捷方式启动，通过挂件右上角「⋯」或托盘菜单打开设置。
 
@@ -85,15 +85,18 @@
 设置的「天气」区控制日历上的天气显示：
 
 - **开关**：「在日期上显示天气和温度」，关闭后格子上不出现天气行。
-- **城市与区县**：在设置中输入城市或完整区县关键词（如「广州 天河区」）并搜索，从结果中选择完整行政区路径；选定后天气使用其经纬度查询，通常可精确到区/县。旧配置仍可只填写城市名使用。
+- **城市与区县**：在设置中输入城市或完整区县关键词（如「广州 天河区」）并搜索，从结果中选择完整行政区路径；通常可精确到区/县（Open-Meteo、wttr.in 用坐标，uapis.cn 用地名）。旧配置仍可只填写城市名使用。
 - **刷新间隔**：下拉提供 30 / 60 / 180 / 360 分钟，默认 60；若 `settings.json` 里的值不在其中，该值会一并列出（范围 5–1440 分钟）。也可点「立即更新天气」手动拉取。
 - **显示**：格子上是「天气图标 + 温度」。「今天」显示实时气温（如 `⛅ 26°`），未来与过去日期显示最高/最低（如 `⛅ 26/18°`）。悬停两者都显示并标注，例如 `多云 18°C ~ 26°C · 当前 26°C · 降水 20%`。
 - **背景动画**：日历背景按**当天**天气铺一层渐变并播放粒子动画——晴天的暖阳光晕、多云与阴天飘过的云、毛毛雨到暴雨的雨丝（越密越快）、飘落的雪花、雾气横移、雷暴的雨加闪光。天气开关关闭、当天没有数据或现象无法识别时退回普通底色；挂件被隐藏（托盘里收起）时动画停止，不占后台。动画绘制在半透明衬底之上、所有文字之后，与文字阴影配合，不影响日期与文字的可读性。
 - 日历格子同时容纳天气、温度、农历与节假日标记：窗口默认 640×940，可拖拽边缘缩放，位置与尺寸都会记住。旧配置里偏矮的窗口会自动补高到 940（只在屏幕放得下时补，且不会把手动调小过的窗口撑回去）。
-- 数据源为 Open-Meteo（首选，一次获取实时天气与多日预报），区县地理编码无结果时退回 Photon；天气数据不可用时再退回 wttr.in。当天显示实时观测（现象与气温），其它日期显示日预报的逐日数据；wttr.in 兜底同样优先用当前状况，并用正午时段代表日预报。来源名显示在日历底部图例行。
+- **天气接口可切换**：设置的「天气」区有下拉可选「自动 / uapis.cn / OpenWeatherMap / Open-Meteo / wttr.in」，与翻译接口那块同一个用法。**自动**依次尝试 uapis.cn → OpenWeatherMap（填了 Key 才试）→ Open-Meteo → wttr.in，前一个失败自动换下一个；来源名显示在日历底部图例行。
+- 各源差异：**uapis.cn**（默认，免注册、国内可达，直接支持中文地名，含实况与 7 天预报，但它只认地名不认坐标，区县精度靠「天河区」这样的名称保住）；**Open-Meteo**（免注册，16 天预报 + 28 天实况，需先把地名解析成坐标，区县地理编码无结果时退回 Photon）；**OpenWeatherMap**（**需自备 API Key**，支持坐标、境外覆盖好，用的是 `/data/2.5/forecast`，3 小时一档按天聚合，温度取当天最大最小、现象取最接近正午那档、降水概率取当天最大值）；**wttr.in**（免注册，仅 3 天，最后兜底）。
+- OpenWeatherMap 的 Key 在设置里填写，**留空即视为不使用该源**——自动模式下不会发请求，选中它却没填 Key 时会给出明确提示而不是默默失败。Key 以明文存在 `settings.json`，界面上已注明。
+- 当天显示实时观测（现象与气温），其它日期显示日预报的逐日数据。
 - 数据缓存在本地，断网时继续用上一次的结果，不会让日历一夜之间全空；这时底部图例行会标注「天气为上次数据」，提示当前不是实时天气。
-- **范围限制**：免费接口只提供未来 16 天预报和最近 28 天实况，更远或更早的日期不显示天气，这是接口能力所限。
-- **隐私**：搜索关键词和所选地区坐标会发送给 Open-Meteo；区县搜索无结果时会尝试 Photon；旧配置或未选择地区时，城市名称会发送给备用天气接口。
+- **范围限制**：免费接口的预报天数有限（uapis.cn 7 天、OpenWeatherMap 5 天、wttr.in 3 天、Open-Meteo 16 天），超出范围的日期不显示天气，这是接口能力所限。
+- **隐私**：搜索关键词和所选地区坐标会发送给 Open-Meteo；区县搜索无结果时会尝试 Photon。所选地区名称会发送给当前启用的天气源（默认 uapis.cn），填写了 Key 时也会发送给 OpenWeatherMap。
 
 ## 日程
 
@@ -223,7 +226,7 @@ SettingsService.cs            本地数据读写及内置基础数据
 HolidayService.cs             节假日下载与解析
 Translate/                    中英互译：语种识别、降级链、缓存与离线词典
 Translate/Data/zh-en-dict.json  内置中英词表（EmbeddedResource）
-Weather/                      天气：数据源、编码映射与本地缓存
+Weather/                      天气：数据源（uapis.cn / OpenWeatherMap / Open-Meteo / wttr.in）、编码映射与本地缓存
 Update/                       版本更新：UpdateService 查询与下载，UpdateFlow 提示与安装
 TrayIcon.cs / SingleInstance.cs 托盘与单实例支持
 StartupService.cs             随 Windows 启动
@@ -243,7 +246,7 @@ dotnet build .\DesktopCalendarWidget.csproj -c Release
 dotnet run --project .\DesktopCalendarWidget.csproj
 ```
 
-版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.8.2**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
+版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.9.0**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
 
 ```powershell
 dotnet tool install --global wix --version 5.0.2
@@ -278,7 +281,7 @@ dotnet run --project tests/DesktopCalendarWidget.EditorTests -c Release
 四个测试工程按「能测什么」分开：
 
 - `ScheduleTests`（不依赖 WPF）覆盖日程推算、类型元数据、旧文件迁移、提醒窗口与去重、记录存取往返，以及两处纯计算：抽屉落位 `DrawerGeometry` 与窗口摆位 `WindowPlacement`。
-- `TranslateTests` 覆盖语种识别、离线词典、翻译降级链、天气响应解析与缓存、`schedules.json` 的存取往返。
+- `TranslateTests` 覆盖语种识别、离线词典、翻译降级链、天气响应解析（四个数据源）与接口选择降级链、贴边几何、中文天气现象映射、缓存、`schedules.json` 的存取往返。
 - `WeatherSceneTests` 覆盖背景动画的场景选择。
 - `EditorTests`（Windows WPF 下运行）覆盖日程编辑窗口与日程面板的行为，并把真实控件实例化后跑布局：断言主题样式确实套上（隐式样式写错不会报错，只会渲染成默认控件）、日期格在开关各种组合下都不溢出。
 

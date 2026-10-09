@@ -75,6 +75,18 @@ public sealed class WidgetSettings
     /// <summary>在线接口都失败时是否用内置词典直译兜底。</summary>
     public bool TranslateOfflineFallback { get; set; } = true;
 
+    /// <summary>
+    /// 天气数据源：auto / uapis / openweathermap / openmeteo / wttrin。取值见 WeatherService。
+    /// 认不出来的值一律按 auto 处理，坏字符串不该让天气整个哑掉。
+    /// </summary>
+    public string WeatherProvider { get; set; } = "auto";
+
+    /// <summary>
+    /// OpenWeatherMap 的 API Key。只有这一个源要 key，其余都是免注册接口。
+    /// 留空即视为不使用该源。**明文存盘**，界面上要说明白；不要写进日志或错误提示。
+    /// </summary>
+    public string WeatherApiKey { get; set; } = "";
+
     /// <summary>翻译窗口置顶，显示在桌面所有窗口之上。</summary>
     public bool TranslateTopmost { get; set; }
 
@@ -192,6 +204,8 @@ public sealed class WidgetSettings
         WeatherCity = source.WeatherCity;
         WeatherRefreshMinutes = source.WeatherRefreshMinutes;
         WeatherLocation = source.WeatherLocation;
+        WeatherProvider = source.WeatherProvider;
+        WeatherApiKey = source.WeatherApiKey;
         ShowSchedules = source.ShowSchedules;
         SchedulePanelDate = source.SchedulePanelDate;
         SchedulePanelWidth = source.SchedulePanelWidth;

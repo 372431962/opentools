@@ -12,6 +12,18 @@ public sealed class WeatherService
 {
     public const string DefaultCity = WidgetSettings.DefaultWeatherCity;
 
+    // 配置里天气接口的取值。以字符串存，与 TranslateService 那组常量同一个约定。
+    /// <summary>依次尝试所有可用数据源。</summary>
+    public const string SettingAuto = "auto";
+    /// <summary>只用 uapis.cn。</summary>
+    public const string SettingUapis = "uapis";
+    /// <summary>只用 OpenWeatherMap，需要自备 API Key。</summary>
+    public const string SettingOpenWeatherMap = "openweathermap";
+    /// <summary>只用 Open-Meteo。</summary>
+    public const string SettingOpenMeteo = "openmeteo";
+    /// <summary>只用 wttr.in。</summary>
+    public const string SettingWttrIn = "wttrin";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -27,14 +39,42 @@ public sealed class WeatherService
     public WeatherService(string cachePath, IEnumerable<IWeatherProvider>? providers = null)
     {
         this.cachePath = cachePath;
-        this.providers = providers?.ToList() ?? [new OpenMeteoWeatherProvider(), new WttrInWeatherProvider()];
+        this.providers = providers?.ToList() ?? [];
     }
 
-    /// <summary>当前可用的天气快照；一次都没成功过时为 null。</summary>
-    public WeatherSnapshot? Current { get; private set; }
+    /// <summary>
+    /// 按配置排出这次要用的数据源。
+    ///
+    /// 「自动」把免 key 的源排在前面，OpenWeatherMap 只在用户填了 key 时才插进来 —— 挂件开箱即用
+    /// 靠的就是这一条，把一个必然 401 的接口排前面只会每次刷新都白等一次。
+    /// 配置里认不出来的值按「自动」处理，坏字符串不该让天气整个哑掉。
+    /// </summary>
+    public static List<IWeatherProvider> BuildProviders(string? provider, string? openWeatherMapKey)
+    {
+        var key = (openWeatherMapKey ?? "").Trim();
+        var weatherMap = key.Length > 0 ? new OpenWeatherMapProvider(key) : null;
+        return provider switch
+        {
+            SettingUapis => [new UapisWeatherProvider()],
+            SettingOpenWeatherMap => weatherMap is not null ? [weatherMap] : [],
+            SettingOpenMeteo => [new OpenMeteoWeatherProvider()],
+            SettingWttrIn => [new WttrInWeatherProvider()],
+            // 认不出来也走这里：与 SettingAuto 共用同一条链。
+            _ => weatherMap is null
+                ? [new UapisWeatherProvider(), new OpenMeteoWeatherProvider(), new WttrInWeatherProvider()]
+                : [new UapisWeatherProvider(), weatherMap, new OpenMeteoWeatherProvider(), new WttrInWeatherProvider()]
+        };
+    }
+
+    /// <summary>这次可用的数据源全被配掉了：选了需要 key 的接口却没填 key。</summary>
+    public static bool HasUsableProvider(string? provider, string? openWeatherMapKey) =>
+        BuildProviders(provider, openWeatherMapKey).Count > 0;
 
     /// <summary>按日期索引的日历取数入口。</summary>
     public IReadOnlyDictionary<DateTime, WeatherDay> Map { get; private set; } = new Dictionary<DateTime, WeatherDay>();
+
+    /// <summary>当前可用的天气快照；一次都没成功过时为 null。</summary>
+    public WeatherSnapshot? Current { get; private set; }
 
     /// <summary>是否正在拉取，UI 用来避免重复触发。</summary>
     public bool IsLoading { get; private set; }
@@ -75,10 +115,18 @@ public sealed class WeatherService
     /// 取天气。<paramref name="force"/> 为 false 时，缓存没过期就直接返回缓存；
     /// 拉取全部失败时回退到旧缓存。返回是否发生了真正的网络更新。
     /// </summary>
-    public Task<bool> LoadAsync(string city, TimeSpan maxAge, bool force, CancellationToken token = default) =>
-        LoadAsync(city, null, maxAge, force, token);
+    public Task<bool> LoadAsync(
+        string city, string? provider, string? openWeatherMapKey,
+        TimeSpan maxAge, bool force, CancellationToken token = default) =>
+        LoadAsync(city, null, provider, openWeatherMapKey, maxAge, force, token);
 
-    public async Task<bool> LoadAsync(string city, WeatherLocation? location, TimeSpan maxAge, bool force, CancellationToken token = default)
+    /// <summary>
+    /// <paramref name="provider"/> 只在构造时没注入数据源时才起作用 —— 注入了就只用注入的那些
+    /// （测试靠这个喂假数据源），没注入才按配置现排一条链。
+    /// </summary>
+    public async Task<bool> LoadAsync(
+        string city, WeatherLocation? location, string? provider, string? openWeatherMapKey,
+        TimeSpan maxAge, bool force, CancellationToken token = default)
     {
         if (IsLoading && !force) return false;
         var wanted = string.IsNullOrWhiteSpace(city) ? DefaultCity : city.Trim();
@@ -104,12 +152,12 @@ public sealed class WeatherService
                 : await ResolveCoordinateAsync(wanted, cached, token);
             var queryCity = hasLocation && !string.IsNullOrWhiteSpace(location!.Name) ? location.Name : wanted;
             var query = new WeatherQuery(queryCity, resolvedLatitude, resolvedLongitude);
-            foreach (var provider in providers)
+            foreach (var source in providers.Count > 0 ? providers : BuildProviders(provider, openWeatherMapKey))
             {
                 List<WeatherDay>? days;
                 try
                 {
-                    days = await provider.GetDaysAsync(query, token);
+                    days = await source.GetDaysAsync(query, token);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -127,7 +175,7 @@ public sealed class WeatherService
                     Latitude = resolvedLatitude ?? 0,
                     Longitude = resolvedLongitude ?? 0,
                     FetchedAtUtc = DateTime.UtcNow,
-                    Provider = provider.Name,
+                    Provider = source.Name,
                     Days = days.Where(x => x is not null).ToList()
                 };
                 token.ThrowIfCancellationRequested();

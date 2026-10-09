@@ -177,14 +177,24 @@
   <data name="WeatherNoLocations" xml:space="preserve"><value>没有找到地区，请检查关键词后重试。</value></data>
   <data name="WeatherChooseLocation" xml:space="preserve"><value>请选择搜索结果以锁定区/县级位置；未选择时按城市名称查询。</value></data>
   <data name="WeatherSelectedLocation" xml:space="preserve"><value>已选位置：{0}（{1:F4}, {2:F4}）</value></data>
-  <data name="WeatherDistrictAccuracy" xml:space="preserve"><value>天气使用所选地区坐标，通常可精确到区/县级。</value></data>
-  <data name="WeatherLocationPrivacy" xml:space="preserve"><value>搜索关键词与所选地区坐标会发送给 Open-Meteo；区县搜索无结果时会尝试 Photon；城市名称仅用于兼容备用天气源。</value></data>
+  <data name="WeatherDistrictAccuracy" xml:space="preserve"><value>天气通常可精确到区/县级：Open-Meteo、wttr.in 用所选地区坐标，uapis.cn 用所选地区名称。</value></data>
+  <data name="WeatherLocationPrivacy" xml:space="preserve"><value>搜索关键词与所选地区坐标会发送给 Open-Meteo；区县搜索无结果时会尝试 Photon。所选地区名称会发送给当前启用的天气源（默认 uapis.cn）；填写了 Key 时也会发送给 OpenWeatherMap。</value></data>
   <data name="WeatherRefreshLabel" xml:space="preserve"><value>刷新间隔（分钟）</value></data>
+  <data name="WeatherProviderLabel" xml:space="preserve"><value>天气接口</value></data>
+  <data name="WeatherProviderAuto" xml:space="preserve"><value>自动（推荐）</value></data>
+  <data name="WeatherProviderUapis" xml:space="preserve"><value>uapis.cn（国内，免注册）</value></data>
+  <data name="WeatherProviderOpenWeatherMap" xml:space="preserve"><value>OpenWeatherMap（需 API Key）</value></data>
+  <data name="WeatherProviderOpenMeteo" xml:space="preserve"><value>Open-Meteo（免注册）</value></data>
+  <data name="WeatherProviderWttrIn" xml:space="preserve"><value>wttr.in（免注册，仅 3 天）</value></data>
+  <data name="WeatherProviderNote" xml:space="preserve"><value>「自动」依次尝试 uapis.cn、OpenWeatherMap（填了 Key 才试）、Open-Meteo、wttr.in，前一个失败自动换下一个。全部失败时沿用上次的缓存，日历不会开天窗。</value></data>
+  <data name="WeatherApiKeyLabel" xml:space="preserve"><value>OpenWeatherMap API Key</value></data>
+  <data name="WeatherApiKeyNote" xml:space="preserve"><value>留空即不使用该接口。可在 openweathermap.org 免费注册，免费额度 1000 次/天，够本程序使用。Key 以明文存在 settings.json 里，请勿填写公用电脑上的账号。</value></data>
+  <data name="WeatherProviderKeyMissing" xml:space="preserve"><value>已选 OpenWeatherMap 但没填 API Key，天气不会更新。</value></data>
   <data name="WeatherUpdateButton" xml:space="preserve"><value>↻ 立即更新天气</value></data>
   <data name="WeatherUpdating" xml:space="preserve"><value>正在获取天气…</value></data>
   <data name="WeatherUpdatedFormat" xml:space="preserve"><value>天气已更新（{0}，{1} 天）</value></data>
   <data name="WeatherFailed" xml:space="preserve"><value>天气更新失败：{0}</value></data>
-  <data name="WeatherRangeNote" xml:space="preserve"><value>免费接口只提供未来 16 天预报，超出范围的日期不显示天气。</value></data>
+  <data name="WeatherRangeNote" xml:space="preserve"><value>免费接口的预报天数有限（uapis.cn 7 天、OpenWeatherMap 5 天、wttr.in 3 天，Open-Meteo 16 天），超出范围的日期不显示天气。</value></data>
   <data name="WeatherPrivacyNote" xml:space="preserve"><value>天气按城市查询，城市名会发送给第三方接口。</value></data>
   <data name="WeatherTooltipFormat" xml:space="preserve"><value>{0} {1}°C ~ {2}°C</value></data>
   <data name="WeatherPrecipFormat" xml:space="preserve"><value>降水 {0}%</value></data>

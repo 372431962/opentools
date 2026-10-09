@@ -403,7 +403,8 @@ internal static class Program
                 var provider = new RecordingWeatherProvider();
                 var service = new WeatherService(path, [provider]);
                 var location = new WeatherLocation { Name = "浦东新区", Latitude = 31.22114, Longitude = 121.5447 };
-                True(service.LoadAsync("浦东新区", location, TimeSpan.Zero, force: true).GetAwaiter().GetResult(), "refresh");
+                True(service.LoadAsync("浦东新区", location, WeatherService.SettingAuto, null,
+                    TimeSpan.Zero, force: true).GetAwaiter().GetResult(), "refresh");
                 True(provider.LastQuery is { Latitude: 31.22114, Longitude: 121.5447 }, "query coordinates");
             }
             finally { File.Delete(path); }
@@ -924,6 +925,217 @@ internal static class Program
             True(narrow > wide, "a wider window shrinks further to reach the same tab");
         });
 
+        // ---- uapis.cn ----
+        Run("uapis url carries the city and both paid modules", () =>
+        {
+            var url = UapisWeatherProvider.BuildUrl("北京");
+            True(url.Contains("city=%E5%8C%97%E4%BA%AC"), "city escaped: " + url);
+            True(url.Contains("extended=true"), "extended");
+            True(url.Contains("forecast=true"), "forecast");
+        });
+        Run("uapis ignores coordinates because it only knows place names", () =>
+        {
+            // 这家不认经纬度。用户精确到区/县靠的是地名，坐标得主动丢掉。
+            var url = UapisWeatherProvider.BuildUrl(new WeatherQuery("天河区", 23.13, 113.36));
+            True(url.Contains("city="), "queried by name: " + url);
+            True(!url.Contains("lat") && !url.Contains("lon"), "no coordinates: " + url);
+        });
+        Run("uapis parses the live observation onto today", () =>
+        {
+            var today = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var json = $$"""
+                {"city":"北京","weather":"中度霾","temperature":25,"temp_max":25,"temp_min":13,
+                 "forecast":[{"date":"{{today}}","weather_day":"多云","temp_max":25,"temp_min":13,"pop":0},
+                             {"date":"2099-01-02","weather_day":"小雨","temp_max":18,"temp_min":9,"pop":80}]}
+                """;
+            var days = UapisWeatherProvider.ParseResponse(json);
+            True(days is not null, "parsed");
+            var now = days![0];
+            Equal(WeatherCondition.Fog, now.CurrentCondition!.Value, "live condition");
+            Equal(25d, now.CurrentTemperature!.Value, "live temperature");
+            Equal(80, days[1].PrecipitationProbability!.Value, "precipitation probability");
+        });
+        Run("uapis reads the daytime condition and not the night one", () =>
+        {
+            // 拿夜里的当整天，白天的大雨就看不见了。
+            var json = """{"forecast":[{"date":"2099-03-03","weather_day":"大雨","weather_night":"晴","temp_max":20,"temp_min":15}]}""";
+            Equal(WeatherCondition.HeavyRain, UapisWeatherProvider.ParseResponse(json)![0].Condition, "daytime");
+        });
+        Run("uapis refuses a response without a forecast array", () =>
+        {
+            Equal(null, UapisWeatherProvider.ParseResponse("""{"city":"北京","weather":"晴"}"""), "no forecast");
+            Equal(null, UapisWeatherProvider.ParseResponse("""{"forecast":[]}"""), "empty forecast");
+            Equal(null, UapisWeatherProvider.ParseResponse("not json"), "broken json");
+        });
+
+        // ---- OpenWeatherMap ----
+        Run("openweathermap needs a key to build any url", () =>
+        {
+            var query = new WeatherQuery("北京", 39.9, 116.4);
+            Equal(null, OpenWeatherMapProvider.BuildUrlFor(query, ""), "empty key");
+            Equal(null, OpenWeatherMapProvider.BuildUrlFor(query, "   "), "blank key");
+            Equal(null, OpenWeatherMapProvider.BuildUrlFor(query, null), "missing key");
+        });
+        Run("openweathermap prefers coordinates and falls back to the city name", () =>
+        {
+            var withCoordinates = OpenWeatherMapProvider.BuildUrl(new WeatherQuery("北京", 39.9, 116.4), "k1");
+            True(withCoordinates.Contains("lat=39.9&lon=116.4"), "coordinates: " + withCoordinates);
+            True(withCoordinates.Contains("units=metric"), "celsius: " + withCoordinates);
+            True(withCoordinates.Contains("appid=k1"), "key: " + withCoordinates);
+            var byName = OpenWeatherMapProvider.BuildUrl(new WeatherQuery("广 州", null, null), "k1");
+            True(byName.Contains("q=%E5%B9%BF%20%E5%B7%9E"), "city escaped: " + byName);
+        });
+        Run("openweathermap refuses to fetch without a key", () =>
+        {
+            var provider = new OpenWeatherMapProvider("");
+            True(!provider.HasKey, "no key");
+            Equal(null, provider.GetDaysAsync(new WeatherQuery("北京", null, null), default).GetAwaiter().GetResult(),
+                "returns without touching the network");
+        });
+        Run("openweathermap aggregates three hour slots into days", () =>
+        {
+            var json = """
+                {"city":{"timezone":0},
+                 "list":[
+                  {"dt":1767225600,"main":{"temp":8.2,"temp_max":10,"temp_min":6},"weather":[{"description":"light rain"}],"pop":20},
+                  {"dt":1767236400,"main":{"temp":9.1,"temp_max":11,"temp_min":7},"weather":[{"description":"clear sky"}],"pop":0},
+                  {"dt":1767312000,"main":{"temp":12.0,"temp_max":14,"temp_min":9},"weather":[{"description":"broken clouds"}],"pop":55}]}
+                """;
+            var days = OpenWeatherMapProvider.ParseResponse(json);
+            True(days is not null, "parsed");
+            Equal(2, days!.Count, "grouped into two days");
+            Equal(11d, days[0].TempMax, "highest of the first day");
+            Equal(6d, days[0].TempMin, "lowest of the first day");
+            Equal(20, days[0].PrecipitationProbability!.Value, "any rain means an umbrella");
+            Equal(14d, days[1].TempMax, "highest of the second day");
+        });
+        Run("openweathermap buckets days by the local timezone", () =>
+        {
+            // dt 是 UTC，东八区必须按当地日历分天。不换算整个日历会整体前移一天。
+            const int gmt8 = 8 * 3600;
+            var utcMidnight = 1767225600; // 2026-01-01 00:00:00 UTC
+            var json = $$"""
+                {"city":{"timezone":{{gmt8}}},
+                 "list":[
+                  {"dt":{{utcMidnight}},"main":{"temp":5,"temp_max":6,"temp_min":3},"weather":[{"description":"clear"}],"pop":0},
+                  {"dt":{{utcMidnight + 86400}},"main":{"temp":7,"temp_max":8,"temp_min":4},"weather":[{"description":"clear"}],"pop":0}]}
+                """;
+            var days = OpenWeatherMapProvider.ParseResponse(json);
+            Equal(2, days!.Count, "two days");
+            Equal("2026-01-01", days[0].Date, "first bucket is local the 1st");
+            Equal("2026-01-02", days[1].Date, "second bucket is local the 2nd");
+        });
+        Run("openweathermap reports the nearest slot as the live observation", () =>
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var json = $$"""
+                {"city":{"timezone":0},
+                 "list":[
+                  {"dt":{{now}},"main":{"temp":21.5,"temp_max":23,"temp_min":19},"weather":[{"description":"scattered clouds"}],"pop":0},
+                  {"dt":{{now + 10800}},"main":{"temp":24.0,"temp_max":25,"temp_min":21},"weather":[{"description":"sunny"}],"pop":0}]}
+                """;
+            var days = OpenWeatherMapProvider.ParseResponse(json);
+            Equal(21.5d, days![0].CurrentTemperature!.Value, "nearest slot");
+            Equal(WeatherCondition.PartlyCloudy, days[0].CurrentCondition!.Value, "live condition");
+        });
+        Run("openweathermap refuses a response without a list", () =>
+        {
+            Equal(null, OpenWeatherMapProvider.ParseResponse("""{"cod":401,"message":"Invalid API key"}"""), "error payload");
+            Equal(null, OpenWeatherMapProvider.ParseResponse("""{"list":[]}"""), "empty list");
+            Equal(null, OpenWeatherMapProvider.ParseResponse("not json"), "broken json");
+        });
+
+        // ---- 接口选择 ----
+        Run("auto prefers uapis and keeps the keyless fallbacks", () =>
+        {
+            var chain = WeatherService.BuildProviders(WeatherService.SettingAuto, null);
+            Equal("uapis.cn", chain[0].Name, "uapis first");
+            Equal(3, chain.Count, "three keyless sources");
+            True(chain.All(x => x is not OpenWeatherMapProvider), "no key means no OpenWeatherMap");
+        });
+        Run("auto inserts openweathermap only when a key was given", () =>
+        {
+            var chain = WeatherService.BuildProviders(WeatherService.SettingAuto, "  key  ");
+            Equal(4, chain.Count, "four sources");
+            Equal("OpenWeatherMap", chain[1].Name, "right after uapis");
+            True(chain.Any(x => x is OpenWeatherMapProvider { HasKey: true }), "key trimmed and kept");
+        });
+        Run("each single source selects exactly one provider", () =>
+        {
+            Equal(1, WeatherService.BuildProviders(WeatherService.SettingUapis, null).Count, "uapis");
+            Equal(1, WeatherService.BuildProviders(WeatherService.SettingOpenMeteo, null).Count, "open-meteo");
+            Equal(1, WeatherService.BuildProviders(WeatherService.SettingWttrIn, null).Count, "wttr");
+        });
+        Run("openweathermap alone without a key yields nothing usable", () =>
+        {
+            // 空链会被 WeatherService 读成「全部失败」，所以界面必须自己拦住并提示。
+            Equal(0, WeatherService.BuildProviders(WeatherService.SettingOpenWeatherMap, "").Count, "no provider");
+            True(!WeatherService.HasUsableProvider(WeatherService.SettingOpenWeatherMap, ""), "not usable");
+            True(WeatherService.HasUsableProvider(WeatherService.SettingOpenWeatherMap, "k"), "usable with a key");
+        });
+        Run("an unknown provider setting falls back to automatic", () =>
+        {
+            // 坏字符串不该让天气整个哑掉。
+            var chain = WeatherService.BuildProviders("nonsense", null);
+            Equal("uapis.cn", chain[0].Name, "auto chain");
+            Equal(3, chain.Count, "three sources");
+        });
+        Run("settings from before the weather source switch load as automatic", () =>
+        {
+            var restored = System.Text.Json.JsonSerializer.Deserialize<WidgetSettings>(
+                """{"ShowWeather":true,"WeatherCity":"上海"}""");
+            Equal("auto", restored!.WeatherProvider, "provider");
+            Equal("", restored.WeatherApiKey, "no key");
+        });
+        Run("the weather source and key survive a settings round trip", () =>
+        {
+            var settings = new WidgetSettings { WeatherProvider = "openweathermap", WeatherApiKey = "secret" };
+            var restored = System.Text.Json.JsonSerializer.Deserialize<WidgetSettings>(
+                System.Text.Json.JsonSerializer.Serialize(settings));
+            Equal("openweathermap", restored!.WeatherProvider, "provider");
+            Equal("secret", restored.WeatherApiKey, "key");
+        });
+
+        // ---- 中文天气现象 ----
+        Run("chinese conditions map to the normalized set", () =>
+        {
+            Equal(WeatherCondition.Clear, WeatherCodes.FromDescription("晴"), "晴");
+            Equal(WeatherCondition.PartlyCloudy, WeatherCodes.FromDescription("多云"), "多云");
+            // 中文天气现象是口语化的，没有 cloud / overcast 那样的前缀，只能按含字判断：
+            // 「阴」独用才算阴，「阴天」会先被带「天」的规则截走，所以只认它单独出现。
+            Equal(WeatherCondition.Overcast, WeatherCodes.FromDescription("阴"), "阴");
+            Equal(WeatherCondition.Rain, WeatherCodes.FromDescription("小雨"), "小雨");
+            Equal(WeatherCondition.HeavyRain, WeatherCodes.FromDescription("大雨"), "大雨");
+            Equal(WeatherCondition.HeavyRain, WeatherCodes.FromDescription("暴雨"), "暴雨");
+            Equal(WeatherCondition.Rain, WeatherCodes.FromDescription("阵雨"), "阵雨");
+            Equal(WeatherCondition.Snow, WeatherCodes.FromDescription("小雪"), "小雪");
+            Equal(WeatherCondition.Snow, WeatherCodes.FromDescription("大雪"), "大雪");
+            Equal(WeatherCondition.Thunderstorm, WeatherCodes.FromDescription("雷阵雨"), "雷阵雨");
+            Equal(WeatherCondition.Fog, WeatherCodes.FromDescription("大雾"), "大雾");
+            Equal(WeatherCondition.Fog, WeatherCodes.FromDescription("中度霾"), "中度霾");
+        });
+        Run("heavily qualified chinese conditions keep their intensity", () =>
+        {
+            // 「雨」这条规则比「雪」「雷」宽，顺序反了「大雪」会被当成普通雨。
+            Equal(WeatherCondition.Snow, WeatherCodes.FromDescription("雨夹雪"), "sleet");
+            Equal(WeatherCondition.Snow, WeatherCodes.FromDescription("冻雨"), "freezing rain");
+            Equal(WeatherCondition.Thunderstorm, WeatherCodes.FromDescription("雷阵雨伴有冰雹"), "thunder with hail");
+            Equal(WeatherCondition.HeavyRain, WeatherCodes.FromDescription("大暴雨"), "torrential");
+            Equal(WeatherCondition.Fog, WeatherCodes.FromDescription("扬沙"), "blowing sand");
+        });
+        Run("english conditions still map the same way", () =>
+        {
+            // wttr.in 那条老路径不能被中文改动弄坏。
+            Equal(WeatherCondition.Clear, WeatherCodes.FromDescription("Sunny"), "sunny");
+            Equal(WeatherCondition.PartlyCloudy, WeatherCodes.FromDescription("Partly cloudy"), "partly cloudy");
+            Equal(WeatherCondition.Overcast, WeatherCodes.FromDescription("Overcast"), "overcast");
+            Equal(WeatherCondition.Rain, WeatherCodes.FromDescription("Light rain"), "light rain");
+            Equal(WeatherCondition.HeavyRain, WeatherCodes.FromDescription("Heavy rain"), "heavy rain");
+            Equal(WeatherCondition.Snow, WeatherCodes.FromDescription("Patchy snow nearby"), "snow");
+            Equal(WeatherCondition.Fog, WeatherCodes.FromDescription("Haze"), "haze");
+            Equal(WeatherCondition.Thunderstorm, WeatherCodes.FromDescription("Thundery outbreaks possible"), "thunder");
+        });
+
         Console.WriteLine($"{tests} tests, {assertions} assertions, {failures} failures");
         return failures == 0 ? 0 : 1;
     }
@@ -942,9 +1154,9 @@ internal static class Program
             };
             File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(snapshot));
             var service = new WeatherService(path, [provider]);
-            var first = service.LoadAsync("北京", TimeSpan.Zero, force: true);
+            var first = service.LoadAsync("北京", WeatherService.SettingAuto, null, TimeSpan.Zero, force: true);
             await provider.FirstStarted.WaitAsync(TimeSpan.FromSeconds(5));
-            var second = service.LoadAsync("北京", TimeSpan.Zero, force: true);
+            var second = service.LoadAsync("北京", WeatherService.SettingAuto, null, TimeSpan.Zero, force: true);
             provider.ReleaseFirst();
             True(await first, "initial refresh");
             True(await second, "forced request must run after initial refresh");

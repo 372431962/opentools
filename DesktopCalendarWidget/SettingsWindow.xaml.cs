@@ -109,6 +109,19 @@ public partial class SettingsWindow : Window
         // 归一化后的值必定已在列表里，不需要再用 Math.Max 兜底。
         WeatherRefreshCombo.SelectedIndex = refreshChoices.IndexOf(originalWeatherRefresh);
 
+        WeatherApiKeyBox.Text = settings.WeatherApiKey;
+        WeatherProviderCombo.SelectedIndex = settings.WeatherProvider switch
+        {
+            Weather.WeatherService.SettingUapis => 1,
+            Weather.WeatherService.SettingOpenWeatherMap => 2,
+            Weather.WeatherService.SettingOpenMeteo => 3,
+            Weather.WeatherService.SettingWttrIn => 4,
+            _ => 0
+        };
+        // 下拉的 SelectionChanged 在这里之前就触发过了，那时 Key 框还没填内容，
+        // 所以手动再刷一次提示，否则选了 OpenWeatherMap 却看不到「没填 Key」。
+        UpdateWeatherProviderUi();
+
         TranslateProviderCombo.SelectedIndex = settings.TranslateProvider switch
         {
             Translate.TranslateService.SettingMyMemory => 1,
@@ -310,7 +323,24 @@ public partial class SettingsWindow : Window
             // 不能把尚未保存的城市写进共享服务和主窗口正在使用的缓存文件。
             var previewPath = Path.Combine(Path.GetTempPath(), "DesktopCalendarWidget-weather-preview.json");
             var preview = new WeatherService(previewPath);
-            var updated = await preview.LoadAsync(city, Settings.WeatherLocation, TimeSpan.Zero, force: true, closeCancellation.Token);
+            // 用下拉里当前选中的接口预览，而不是已保存的那份：用户可能正在换接口，还没点保存。
+            var chosen = WeatherProviderCombo.SelectedIndex switch
+            {
+                1 => Weather.WeatherService.SettingUapis,
+                2 => Weather.WeatherService.SettingOpenWeatherMap,
+                3 => Weather.WeatherService.SettingOpenMeteo,
+                4 => Weather.WeatherService.SettingWttrIn,
+                _ => Weather.WeatherService.SettingAuto
+            };
+            var key = WeatherApiKeyBox.Text.Trim();
+            if (!Weather.WeatherService.HasUsableProvider(chosen, key))
+            {
+                // 选了要 key 的接口却没填：明说，别让「立即更新」默默失败。
+                WeatherStatus.Text = Loc.WeatherProviderKeyMissing;
+                return;
+            }
+            var updated = await preview.LoadAsync(
+                city, Settings.WeatherLocation, chosen, key, TimeSpan.Zero, force: true, closeCancellation.Token);
             var current = preview.Current;
             if (!updated || current is null)
             {
@@ -332,6 +362,28 @@ public partial class SettingsWindow : Window
         {
             WeatherUpdateButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>
+    /// 切接口时更新提示。Key 输入框只在 OpenWeatherMap 被选中时才露出来，
+    /// 免得一个需要 key 的源长期摆在最显眼的设置里误导人。
+    /// </summary>
+    private void WeatherProviderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateWeatherProviderUi();
+
+    /// <summary>Key 框边打边改提示，用户补上 Key 时警告要跟着消失。</summary>
+    private void WeatherApiKeyBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateWeatherProviderUi();
+
+    private void UpdateWeatherProviderUi()
+    {
+        // 构造期下拉项还没填完，此刻按当前下标判断会得到错的答案。
+        if (!IsInitialized || WeatherProviderCombo.Items.Count == 0) return;
+        var isOpenWeatherMap = WeatherProviderCombo.SelectedIndex == 2;
+        WeatherApiKeyPanel.Visibility = isOpenWeatherMap ? Visibility.Visible : Visibility.Collapsed;
+        var warning = isOpenWeatherMap && WeatherApiKeyBox.Text.Trim().Length == 0
+            ? Loc.WeatherProviderKeyMissing
+            : "";
+        WeatherProviderWarning.Text = warning;
+        WeatherProviderWarning.Visibility = warning.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>手动检查更新：复用主窗口的更新流程，弹窗与下载都在那里完成。</summary>
@@ -540,6 +592,16 @@ public partial class SettingsWindow : Window
             !string.Equals(Settings.WeatherCity, originalWeatherCity, StringComparison.OrdinalIgnoreCase) ||
             !SameLocation(Settings.WeatherLocation, originalWeatherLocation) ||
             Settings.WeatherRefreshMinutes != originalWeatherRefresh;
+
+        Settings.WeatherProvider = WeatherProviderCombo.SelectedIndex switch
+        {
+            1 => Weather.WeatherService.SettingUapis,
+            2 => Weather.WeatherService.SettingOpenWeatherMap,
+            3 => Weather.WeatherService.SettingOpenMeteo,
+            4 => Weather.WeatherService.SettingWttrIn,
+            _ => Weather.WeatherService.SettingAuto
+        };
+        Settings.WeatherApiKey = WeatherApiKeyBox.Text.Trim();
 
         Settings.TranslateProvider = TranslateProviderCombo.SelectedIndex switch
         {

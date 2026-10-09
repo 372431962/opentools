@@ -27,6 +27,8 @@
     <Compile Include="../../DesktopCalendarWidget/Weather/WeatherCodes.cs" Link="Production/Weather/WeatherCodes.cs" />
     <Compile Include="../../DesktopCalendarWidget/Weather/OpenMeteoWeatherProvider.cs" Link="Production/Weather/OpenMeteoWeatherProvider.cs" />
     <Compile Include="../../DesktopCalendarWidget/Weather/WttrInWeatherProvider.cs" Link="Production/Weather/WttrInWeatherProvider.cs" />
+    <Compile Include="../../DesktopCalendarWidget/Weather/UapisWeatherProvider.cs" Link="Production/Weather/UapisWeatherProvider.cs" />
+    <Compile Include="../../DesktopCalendarWidget/Weather/OpenWeatherMapProvider.cs" Link="Production/Weather/OpenWeatherMapProvider.cs" />
     <Compile Include="../../DesktopCalendarWidget/Weather/WeatherService.cs" Link="Production/Weather/WeatherService.cs" />
     <Compile Include="../../DesktopCalendarWidget/Update/UpdateService.cs" Link="Production/Update/UpdateService.cs" />
     <Compile Include="../../DesktopCalendarWidget/RestSchedule.cs" Link="Production/RestSchedule.cs" />
