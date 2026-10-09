@@ -39,4 +39,11 @@ public static class WindowPlacement
 }
 
 /// <summary>一块屏幕的工作区，字段与 System.Windows.Rect 一一对应。</summary>
-internal readonly record struct ScreenRect(double Left, double Top, double Width, double Height);
+internal readonly record struct ScreenRect(double Left, double Top, double Width, double Height)
+{
+    /// <summary>右边缘。贴边计算里到处要用，省得每处都写一遍 Left + Width。</summary>
+    public double Right => Left + Width;
+
+    /// <summary>下边缘。</summary>
+    public double Bottom => Top + Height;
+}

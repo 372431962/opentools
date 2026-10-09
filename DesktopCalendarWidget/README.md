@@ -20,9 +20,9 @@
 
 ## 下载与使用
 
-当前版本 **1.7.0**（2026-09-30 发布）。
+当前版本 **1.8.0**（2026-10-09 发布）。
 
-1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.7.0 直接下载](https://github.com/372431962/opentools/releases/tag/v1.7.0)，选择 `DesktopCalendarWidget-1.7.0-win-x64.msi`。
+1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.8.0 直接下载](https://github.com/372431962/opentools/releases/tag/v1.8.0)，选择 `DesktopCalendarWidget-1.8.0-win-x64.msi`。
 2. 在 Windows 10/11 x64 上双击 MSI 安装。安装包包含 .NET 运行时，无需另装 .NET SDK。可从任意旧版本直接覆盖安装，用户数据与缓存保留。
 3. 从桌面或开始菜单的「桌面日历」快捷方式启动，通过挂件右上角「⋯」或托盘菜单打开设置。
 
@@ -55,7 +55,9 @@
 - **自动识别方向**：输入中文给出英文，输入英文给出中文，无需手动切换；中英混合时按多数派方向处理，纯数字/符号提示不支持。
 - **交互**：停止输入 400ms 自动翻译，`Ctrl+Enter` 立即翻译，`⇄` 把译文换回输入框再翻一次，「复制」一键取走译文。
 - **窗口置顶**：右上角图钉开关，开启后该窗口显示在桌面所有软件窗口之上（`WS_EX_TOPMOST`），状态与窗口位置会记住。
-- **无标题栏**：不显示系统标题栏，界面更干净。拖动窗口按住顶部方向栏即可，右上角是图钉、交换与关闭（✕）三个按钮；窗口四边仍可拖动缩放，尺寸与位置会记住。
+- **无标题栏**：不显示系统标题栏，界面更干净。拖动窗口按住顶部方向栏即可，右上角是贴边（⇥）、图钉、交换与关闭（✕）四个按钮；窗口四边仍可拖动缩放，尺寸与位置会记住。
+- **贴边隐藏**：把窗口拖到屏幕任意一条边 20px 以内会自动吸附并收成一条 20px 宽、120px 长的窄边条，中间是一个「译」字；竖贴时窄条竖着摆、字转正，横贴时横着摆。鼠标滑上去 150ms 后展开，移出去 400ms 后再收回去。窄条本身可以拖动，拖到哪就从哪展开，拖回边缘会继续贴边。顶栏的「⇥」按钮不用拖，直接贴到当前离得最近的那条边。
+- **贴边只记位置**：记住贴在哪条边，下次打开仍是展开状态并对齐在同一条边，鼠标滑到才收；贴边前的完整尺寸一并保留。解除贴边就是把窗口拖离屏幕边缘（或点顶栏按钮贴到另一条边）。
 - **紧凑布局**：默认 500×396，方向说明、原文、译文、操作按钮自上而下四段排列，空白处显示占位提示，右下角实时显示字数；缩放与位置会记住。
 - 单次最多 5000 字，超出部分丢弃并提示；结果可缓存，重复内容不重复联网。
 
@@ -196,6 +198,7 @@ App.xaml / App.xaml.cs         应用资源与启动入口
 MainWindow.xaml / MainWindow.xaml.cs          日历界面、天气渲染与窗口交互
 SettingsWindow.xaml / SettingsWindow.xaml.cs  设置界面与手动更新入口
 TranslateWindow.xaml / TranslateWindow.xaml.cs  中英互译小窗
+TranslateEdgeGeometry.cs                        贴边吸附、对齐与窄边条落位（纯计算，可测）
 WeatherScene.cs                               日历背景的天气动画层（WPF，纯装饰）
 Models.cs                     配置与节假日数据模型
 Theme.xaml                    画刷与控件样式（App 与测试工程共用同一份）
@@ -237,7 +240,7 @@ dotnet build .\DesktopCalendarWidget.csproj -c Release
 dotnet run --project .\DesktopCalendarWidget.csproj
 ```
 
-版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.7.0**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
+版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.8.0**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
 
 ```powershell
 dotnet tool install --global wix --version 5.0.2

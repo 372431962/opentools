@@ -159,6 +159,8 @@ internal static class Loc
     public static string TranslateFailed => Get(nameof(TranslateFailed));
     public static string TranslateStatusFormat => Get(nameof(TranslateStatusFormat));
     public static string TranslateTopmostCheck => Get(nameof(TranslateTopmostCheck));
+    public static string TranslateDockTip => Get(nameof(TranslateDockTip));
+    public static string TranslateDockGlyph => Get(nameof(TranslateDockGlyph));
     public static string TranslateClose => Get(nameof(TranslateClose));
     public static string TranslatePrivacyNote => Get(nameof(TranslatePrivacyNote));
     public static string TranslateCharCountFormat => Get(nameof(TranslateCharCountFormat));

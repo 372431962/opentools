@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopCalendarWidget.Translate;
 
@@ -9,6 +10,7 @@ namespace DesktopCalendarWidget;
 /// <summary>
 /// 中英互译小窗。输入停止 400ms 后自动翻译，Ctrl+Enter 立即翻译；
 /// 可置顶到桌面所有窗口之上（WS_EX_TOPMOST），设置会记住窗口位置与置顶状态。
+/// 拖到屏幕边缘会贴边并收成一条窄边条，鼠标滑上去再展开。
 /// </summary>
 public partial class TranslateWindow : Window
 {
@@ -17,6 +19,12 @@ public partial class TranslateWindow : Window
 
     /// <summary>“已复制”按钮文案保持多久。</summary>
     private static readonly TimeSpan CopiedFeedback = TimeSpan.FromSeconds(1.2);
+
+    /// <summary>鼠标滑上窄边条后等这么久才展开。</summary>
+    private static readonly TimeSpan HoverRevealDelay = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>鼠标离开窗口后等这么久才收起。留一点余量，免得路过时抖一下就没了。</summary>
+    private static readonly TimeSpan MouseLeaveHideDelay = TimeSpan.FromMilliseconds(400);
 
     private readonly SettingsService settingsService;
     private WidgetSettings settings;
@@ -27,6 +35,21 @@ public partial class TranslateWindow : Window
     private bool restoringState;
     private bool skipSettingsSaveOnClose;
     private TranslateOutcome? lastOutcome;
+
+    // ---- 贴边自动隐藏 ----
+    private readonly DispatcherTimer revealTimer;
+    private readonly DispatcherTimer hideTimer;
+    /// <summary>当前贴在哪条边，None 表示普通窗口。</summary>
+    private DockEdge dockEdge = DockEdge.None;
+    /// <summary>
+    /// 展开态的矩形。必须单独记着，不能拿窄条的位置反推：左右贴边时窄条是沿竖直方向
+    /// 居中摆的，从它反算展开位置每来回一次就偏 TabLength 与窗口高差的一半，窗口会越飘越远。
+    /// </summary>
+    private ScreenRect expandedRect;
+    private bool collapsedToTab;
+    private double bodyMinWidth;
+    private double bodyMinHeight;
+    private ResizeMode bodyResizeMode;
 
     public TranslateWindow(WidgetSettings settings, SettingsService settingsService)
     {
@@ -42,8 +65,27 @@ public partial class TranslateWindow : Window
         Top = settings.TranslateTop;
         Width = Math.Max(420, settings.TranslateWidth);
         Height = Math.Max(300, settings.TranslateHeight);
+        expandedRect = new ScreenRect(Left, Top, Width, Height);
+        bodyMinWidth = MinWidth;
+        bodyMinHeight = MinHeight;
+        bodyResizeMode = ResizeMode;
         TopmostToggle.IsChecked = settings.TranslateTopmost;
         Topmost = settings.TranslateTopmost;
+
+        revealTimer = new DispatcherTimer { Interval = HoverRevealDelay };
+        revealTimer.Tick += (_, _) =>
+        {
+            revealTimer.Stop();
+            Reveal();
+        };
+        hideTimer = new DispatcherTimer { Interval = MouseLeaveHideDelay };
+        hideTimer.Tick += (_, _) =>
+        {
+            hideTimer.Stop();
+            Collapse();
+        };
+
+        RestoreDockEdge();
         UpdateDirection(null);
         UpdateCharCount();
         UpdateHints();
@@ -57,6 +99,39 @@ public partial class TranslateWindow : Window
         Closing += TranslateWindow_Closing;
     }
 
+    /// <summary>
+    /// 记住上次贴在哪条边：只对齐位置，不收起——每次打开都是展开的，鼠标滑到才收。
+    /// </summary>
+    private void RestoreDockEdge()
+    {
+        dockEdge = ParseDockEdge(settings.TranslateDockEdge);
+        if (dockEdge == DockEdge.None) return;
+        var aligned = TranslateEdgeGeometry.Aligned(dockEdge, WorkArea(), Left, Top, Width, Height);
+        Left = aligned.Left;
+        Top = aligned.Top;
+        expandedRect = new ScreenRect(aligned.Left, aligned.Top, Width, Height);
+    }
+
+    /// <summary>认不出来的配置值一律当普通窗口，别让一个坏字符串把窗口卡在屏幕外。</summary>
+    private static DockEdge ParseDockEdge(string? value) => value switch
+    {
+        nameof(DockEdge.Left) => DockEdge.Left,
+        nameof(DockEdge.Right) => DockEdge.Right,
+        nameof(DockEdge.Top) => DockEdge.Top,
+        nameof(DockEdge.Bottom) => DockEdge.Bottom,
+        _ => DockEdge.None
+    };
+
+    /// <summary>
+    /// 贴的是工作区而不是整块屏幕，窄边条才不会躲到任务栏后面去。
+    /// 取不到就退回虚拟屏幕：横竖双屏拼起来的总尺寸虽然不精确，好过不贴。
+    /// </summary>
+    private ScreenRect WorkArea() => NativeMethods.TryGetWorkingArea(Left, Top, out var area)
+        ? area
+        : new ScreenRect(
+            SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+
     /// <summary>主窗口换过配置对象后同步引用，避免关闭时把旧配置写回去覆盖新设置。</summary>
     public void UpdateSettings(WidgetSettings settings) => this.settings = settings;
 
@@ -68,12 +143,15 @@ public partial class TranslateWindow : Window
         // 新实例构造时会加载磁盘缓存快照；必须先把本实例的内存缓存落盘，
         // 否则两个实例各持一份新旧快照，之后写盘互相覆盖会丢词条。
         translateService.Flush();
+        // 收起状态下 Left/Top 是窄条的位置，直接搬过去新窗口就只有窄条那么大。
+        // 这里搬的是展开态的位置：切换语言不该把窗口缩掉。
+        var spot = ExpandedRect();
         var replacement = new TranslateWindow(settings, settingsService)
         {
-            Left = Left,
-            Top = Top,
-            Width = Width,
-            Height = Height,
+            Left = spot.Left,
+            Top = spot.Top,
+            Width = spot.Width,
+            Height = spot.Height,
             Topmost = Topmost
         };
         replacement.TopmostToggle.IsChecked = Topmost;
@@ -92,10 +170,140 @@ public partial class TranslateWindow : Window
         return replacement;
     }
 
-    /// <summary>没有标题栏，顶栏空白处就是拖动区。</summary>
+    /// <summary>没有标题栏，顶栏空白处就是拖动区。拖完顺手看看是不是该贴边。</summary>
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed) DragMove();
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        DragMove();
+        TryDock();
+    }
+
+    /// <summary>
+    /// 展开态的矩形。展开中就用窗口此刻的真实位置——用户可能拖过、缩过，
+    /// 记一份快照会在下次保存时把这些改动抹掉；只有收起来了才得回退去读记下的那份。
+    /// </summary>
+    private ScreenRect ExpandedRect() =>
+        collapsedToTab ? expandedRect : new ScreenRect(Left, Top, Width, Height);
+
+    /// <summary>窗口在屏幕上是不是真的露着脸。隐藏或最小化时别去动它的几何。</summary>
+    private bool OnScreen => IsVisible && WindowState == WindowState.Normal;
+
+    /// <summary>窄条上直接拖：拖到哪就从哪展开，再看落点要不要继续贴边。</summary>
+    private void DockTab_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        DragMove();
+        expandedRect = TranslateEdgeGeometry.ExpandedFromTab(
+            dockEdge, WorkArea(), new ScreenRect(Left, Top, Width, Height), expandedRect.Width, expandedRect.Height);
+        // 先解除再展开：还挂着旧边的话，展开时会被 Align 拉回原来那条边，拖了个寂寞。
+        Undock();
+        Reveal();
+        TryDock();
+    }
+
+    /// <summary>顶栏按钮：贴到离得最近的那条边并收起，不管此刻离边多远。</summary>
+    private void DockButton_Click(object sender, RoutedEventArgs e) => TryDock(force: true);
+
+    /// <summary>拖完（或点了贴边按钮）判断要不要贴边。离得够近就贴上并收起，否则解除贴边。</summary>
+    private void TryDock(bool force = false)
+    {
+        if (!OnScreen) return;
+        var work = WorkArea();
+        var hit = force
+            ? TranslateEdgeGeometry.Nearest(Left, Top, Width, Height, work)
+            : TranslateEdgeGeometry.Snap(Left, Top, Width, Height, work);
+        if (hit.Edge == DockEdge.None)
+        {
+            Undock();
+            return;
+        }
+        dockEdge = hit.Edge;
+        settings.TranslateDockEdge = hit.Edge.ToString();
+        settingsService.Save(settings);
+        Collapse();
+    }
+
+    /// <summary>解除贴边，回到普通窗口。位置照旧，不动。</summary>
+    private void Undock()
+    {
+        if (dockEdge == DockEdge.None) return;
+        dockEdge = DockEdge.None;
+        settings.TranslateDockEdge = nameof(DockEdge.None);
+        settingsService.Save(settings);
+    }
+
+    /// <summary>
+    /// 收成窄边条。先按边对齐再缩小，贴住的那一侧因此始终咬在屏幕边缘上。
+    ///
+    /// MinWidth/MinHeight 得先松掉：XAML 里写的 420/300 会让窗口根本缩不到窄条那么小，
+    /// ResizeMode 也得关掉，否则 6px 的缩放热区会跟只有 20px 宽的窄条抢鼠标。
+    /// </summary>
+    private void Collapse()
+    {
+        if (dockEdge == DockEdge.None || collapsedToTab) return;
+        revealTimer.Stop();
+
+        var work = WorkArea();
+        var aligned = TranslateEdgeGeometry.Aligned(
+            dockEdge, work, Left, Top, Width, Height);
+        expandedRect = new ScreenRect(aligned.Left, aligned.Top, Width, Height);
+        var rect = TranslateEdgeGeometry.Collapsed(
+            dockEdge, work, expandedRect.Left, expandedRect.Top, expandedRect.Width, expandedRect.Height);
+
+        MinWidth = 0;
+        MinHeight = 0;
+        ResizeMode = ResizeMode.NoResize;
+        Width = rect.Width;
+        Height = rect.Height;
+        // 尺寸改完再落位：靠右边/下边锚定时，先缩尺寸会顺带把那一侧也拽走。
+        Left = rect.Left;
+        Top = rect.Top;
+
+        BodyHost.Visibility = Visibility.Collapsed;
+        DockTab.Visibility = Visibility.Visible;
+        // 竖贴时把「译」字转 90°，不然一个横着的字会被压成一条。
+        DockTabGlyph.RenderTransform = new RotateTransform(
+            dockEdge is DockEdge.Left or DockEdge.Right ? 90 : 0);
+        collapsedToTab = true;
+    }
+
+    /// <summary>从窄边条展开回完整窗口。译文、输入、状态都还在，只是被收起来过。</summary>
+    private void Reveal()
+    {
+        if (!collapsedToTab) return;
+        hideTimer.Stop();
+        // 换过屏或挪过任务栏之后，记下的展开位置可能已经跑到屏幕外，夹回工作区再显示。
+        var work = WorkArea();
+        var spot = TranslateEdgeGeometry.Aligned(
+            dockEdge, work, expandedRect.Left, expandedRect.Top, expandedRect.Width, expandedRect.Height);
+        expandedRect = new ScreenRect(spot.Left, spot.Top, expandedRect.Width, expandedRect.Height);
+
+        DockTab.Visibility = Visibility.Collapsed;
+        BodyHost.Visibility = Visibility.Visible;
+        MinWidth = bodyMinWidth;
+        MinHeight = bodyMinHeight;
+        ResizeMode = bodyResizeMode;
+        collapsedToTab = false;
+        // 尺寸、位置和最小尺寸的恢复顺序不能换：MinWidth 还压着的时候先改 Width 会被弹回去，
+        // collapsedToTab 也得先落false，否则下面读窗口真实位置时拿到的还是窄条。
+        Width = expandedRect.Width;
+        Height = expandedRect.Height;
+        Left = expandedRect.Left;
+        Top = expandedRect.Top;
+    }
+
+    private void DockTab_MouseEnter(object sender, MouseEventArgs e)
+    {
+        if (collapsedToTab) revealTimer.Start();
+    }
+
+    private void DockTab_MouseLeave(object sender, MouseEventArgs e) => revealTimer.Stop();
+
+    private void BodyHost_MouseLeave(object sender, MouseEventArgs e)
+    {
+        // 没贴边的窗口没什么可收的，别白跑一个计时器。
+        if (collapsedToTab || dockEdge == DockEdge.None) return;
+        hideTimer.Start();
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
@@ -103,14 +311,19 @@ public partial class TranslateWindow : Window
     private void TranslateWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         debounceTimer.Stop();
+        revealTimer.Stop();
+        hideTimer.Stop();
         CancelPending();
         if (!skipSettingsSaveOnClose)
         {
-            settings.TranslateLeft = Left;
-            settings.TranslateTop = Top;
-            settings.TranslateWidth = Width;
-            settings.TranslateHeight = Height;
+            // 存展开态：收起时 Width/Height 是窄条的大小，写进去下次开出来就只剩一条边了。
+            var spot = ExpandedRect();
+            settings.TranslateLeft = spot.Left;
+            settings.TranslateTop = spot.Top;
+            settings.TranslateWidth = spot.Width;
+            settings.TranslateHeight = spot.Height;
             settings.TranslateTopmost = Topmost;
+            settings.TranslateDockEdge = dockEdge.ToString();
             settingsService.Save(settings);
         }
         translateService.Flush();

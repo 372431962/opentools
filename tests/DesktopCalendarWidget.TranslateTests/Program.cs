@@ -708,6 +708,161 @@ internal static class Program
             Equal("", LunarCalendarConverter.GetYearLabel(new DateTime(1900, 1, 1)), "too early label");
         });
 
+        // ---- 贴边自动隐藏的几何 ----
+        // 1920x1080 单屏、任务栏在底部，工作区就是 (0,0,1920,1040)。
+        var work = new ScreenRect(0, 0, 1920, 1040);
+        Run("snap to left edge", () =>
+        {
+            var hit = TranslateEdgeGeometry.Snap(8, 300, 500, 396, work);
+            Equal(DockEdge.Left, hit.Edge, "edge");
+            Equal(0.0, hit.Left, "flush to work area left");
+            Equal(300.0, hit.Top, "cross axis kept");
+        });
+        Run("snap to right edge", () =>
+        {
+            var hit = TranslateEdgeGeometry.Snap(1405, 300, 500, 396, work);
+            Equal(DockEdge.Right, hit.Edge, "edge");
+            Equal(1420.0, hit.Left, "flush to work area right");
+        });
+        Run("snap to top edge", () =>
+        {
+            var hit = TranslateEdgeGeometry.Snap(600, 5, 500, 396, work);
+            Equal(DockEdge.Top, hit.Edge, "edge");
+            Equal(0.0, hit.Top, "flush to work area top");
+            Equal(600.0, hit.Left, "cross axis kept");
+        });
+        Run("snap to bottom edge", () =>
+        {
+            var hit = TranslateEdgeGeometry.Snap(600, 635, 500, 396, work);
+            Equal(DockEdge.Bottom, hit.Edge, "edge");
+            Equal(644.0, hit.Top, "flush to work area bottom");
+        });
+        Run("do not snap when far from every edge", () =>
+        {
+            Equal(DockEdge.None, TranslateEdgeGeometry.Snap(600, 300, 500, 396, work).Edge, "centered");
+        });
+        Run("do not snap just outside the threshold", () =>
+        {
+            Equal(DockEdge.None, TranslateEdgeGeometry.Snap(21, 300, 500, 396, work).Edge, "21px away");
+        });
+        Run("snap when the window is dragged half off screen", () =>
+        {
+            // 拖过头是常态，不吸住窗口就永远找不回来了。
+            var hit = TranslateEdgeGeometry.Snap(-15, 300, 500, 396, work);
+            Equal(DockEdge.Left, hit.Edge, "edge");
+            Equal(0.0, hit.Left, "pulled back on screen");
+        });
+        Run("nearest edge wins over the declared priority", () =>
+        {
+            // 左 5px、上 1px：上边更近就该贴上边，不能因为左右优先就贴到左边去。
+            Equal(DockEdge.Top, TranslateEdgeGeometry.Snap(5, 1, 500, 396, work).Edge, "nearest");
+        });
+        Run("equal distances prefer a vertical edge", () =>
+        {
+            Equal(DockEdge.Left, TranslateEdgeGeometry.Snap(10, 10, 500, 396, work).Edge, "tie goes to left");
+        });
+        Run("snap ignores an empty work area", () =>
+        {
+            Equal(DockEdge.None, TranslateEdgeGeometry.Snap(0, 0, 500, 396, default).Edge, "degenerate screen");
+        });
+        Run("aligning pulls a window hanging off the work area back in", () =>
+        {
+            var hit = TranslateEdgeGeometry.Aligned(DockEdge.Left, work, -30, 1200, 500, 396);
+            Equal(0.0, hit.Left, "left edge");
+            // 垂直方向掉到屏幕下面去了，夹回工作区，窗口才抓得到。
+            Equal(644.0, hit.Top, "top clamped into work area");
+        });
+        Run("aligning keeps a window already inside untouched", () =>
+        {
+            var hit = TranslateEdgeGeometry.Aligned(DockEdge.Right, work, 1200, 300, 500, 396);
+            Equal(1420.0, hit.Left, "flush to right");
+            Equal(300.0, hit.Top, "top unchanged");
+        });
+        Run("aligning without a dock edge does not move the window", () =>
+        {
+            var hit = TranslateEdgeGeometry.Aligned(DockEdge.None, work, 600, 300, 500, 396);
+            Equal(DockEdge.None, hit.Edge, "edge");
+            Equal(600.0, hit.Left, "left unchanged");
+            Equal(300.0, hit.Top, "top unchanged");
+        });
+        Run("collapsed tab keeps the left edge anchored", () =>
+        {
+            var rect = TranslateEdgeGeometry.Collapsed(DockEdge.Left, work, 0, 300, 500, 396);
+            Equal(0.0, rect.Left, "left edge");
+            Equal(TranslateEdgeGeometry.HiddenThickness, rect.Width, "thin");
+            Equal(TranslateEdgeGeometry.TabLength, rect.Height, "tab length");
+            Equal(438.0, rect.Top, "centered on the expanded window");
+        });
+        Run("collapsed tab keeps the right edge anchored", () =>
+        {
+            var rect = TranslateEdgeGeometry.Collapsed(DockEdge.Right, work, 1420, 300, 500, 396);
+            Equal(work.Right, rect.Left + rect.Width, "right edge");
+            Equal(1900.0, rect.Left, "left of the tab");
+        });
+        Run("collapsed tab keeps the top edge anchored", () =>
+        {
+            var rect = TranslateEdgeGeometry.Collapsed(DockEdge.Top, work, 600, 0, 500, 396);
+            Equal(0.0, rect.Top, "top edge");
+            Equal(TranslateEdgeGeometry.TabLength, rect.Width, "tab length");
+            Equal(TranslateEdgeGeometry.HiddenThickness, rect.Height, "thin");
+        });
+        Run("collapsed tab keeps the bottom edge anchored", () =>
+        {
+            var rect = TranslateEdgeGeometry.Collapsed(DockEdge.Bottom, work, 600, 644, 500, 396);
+            Equal(1040.0, rect.Top + rect.Height, "bottom edge");
+        });
+        Run("collapsed tab stays reachable near a screen corner", () =>
+        {
+            // 展开窗口顶到屏幕左上角时，窄条不能跟着跑到负坐标里去。
+            var rect = TranslateEdgeGeometry.Collapsed(DockEdge.Left, work, 0, 0, 500, 396);
+            True(rect.Top >= 0, "tab not above the work area");
+            True(rect.Top + rect.Height <= 1040, "tab not below the work area");
+        });
+        Run("collapsing and expanding round trips on every edge", () =>
+        {
+            // 反复收起展开不能让窗口慢慢漂走：这就是把展开矩形单独记下来的理由。
+            foreach (var edge in new[] { DockEdge.Left, DockEdge.Right, DockEdge.Top, DockEdge.Bottom })
+            {
+                var hit = TranslateEdgeGeometry.Aligned(
+                    edge, work, 700, 300, 500, 396);
+                var tab = TranslateEdgeGeometry.Collapsed(edge, work, hit.Left, hit.Top, 500, 396);
+                var back = TranslateEdgeGeometry.ExpandedFromTab(edge, work, tab, 500, 396);
+                Equal(hit.Left, back.Left, $"{edge} left");
+                Equal(hit.Top, back.Top, $"{edge} top");
+            }
+        });
+        Run("expanding a tab keeps the edge it was docked to", () =>
+        {
+            var rect = TranslateEdgeGeometry.ExpandedFromTab(
+                DockEdge.Right, work, new ScreenRect(1900, 400, 20, 120), 500, 396);
+            Equal(work.Right, rect.Left + rect.Width, "still on the right edge");
+        });
+        Run("expanding a tab without a dock edge leaves it where it was dropped", () =>
+        {
+            var rect = TranslateEdgeGeometry.ExpandedFromTab(
+                DockEdge.None, work, new ScreenRect(800, 400, 20, 120), 500, 396);
+            Equal(800.0, rect.Left, "left");
+            Equal(400.0, rect.Top, "top");
+        });
+        Run("nearest docks even when the window is far from every edge", () =>
+        {
+            // 顶栏按钮点了就该有反应，不能因为摆在桌面正中间就什么都不发生。
+            // 这块屏幕 1920x1040，(700,300) 离上边 300、离左边 700，最近的自然是上边。
+            var hit = TranslateEdgeGeometry.Nearest(700, 300, 500, 396, work);
+            Equal(DockEdge.Top, hit.Edge, "closest edge");
+            Equal(0.0, hit.Top, "flush to the top");
+            Equal(700.0, hit.Left, "cross axis kept");
+        });
+        Run("nearest picks the bottom edge for a low window", () =>
+        {
+            Equal(DockEdge.Bottom,
+                TranslateEdgeGeometry.Nearest(700, 500, 500, 396, work).Edge, "closest edge is the bottom one");
+        });
+        Run("nearest ignores an empty work area", () =>
+        {
+            Equal(DockEdge.None, TranslateEdgeGeometry.Nearest(0, 0, 500, 396, default).Edge, "degenerate screen");
+        });
+
         Console.WriteLine($"{tests} tests, {assertions} assertions, {failures} failures");
         return failures == 0 ? 0 : 1;
     }

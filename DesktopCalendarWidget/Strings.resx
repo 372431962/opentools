@@ -154,6 +154,8 @@
   <data name="TranslateFailed" xml:space="preserve"><value>翻译失败，请检查网络后重试</value></data>
   <data name="TranslateStatusFormat" xml:space="preserve"><value>{0} · {1:0} ms</value></data>
   <data name="TranslateTopmostCheck" xml:space="preserve"><value>窗口置顶（显示在所有窗口之上）</value></data>
+  <data name="TranslateDockTip" xml:space="preserve"><value>贴到屏幕边缘（再次点击展开）</value></data>
+  <data name="TranslateDockGlyph" xml:space="preserve"><value>译</value></data>
   <data name="TranslateClose" xml:space="preserve"><value>关闭</value></data>
   <data name="TranslatePrivacyNote" xml:space="preserve"><value>译文由第三方接口生成，输入内容会发送到该服务。</value></data>
   <data name="TranslateCharCountFormat" xml:space="preserve"><value>{0} / {1}</value></data>

@@ -83,6 +83,13 @@ public sealed class WidgetSettings
     public double TranslateWidth { get; set; } = 500;
     public double TranslateHeight { get; set; } = 396;
 
+    /// <summary>
+    /// 翻译窗贴在哪条边：None / Left / Right / Top / Bottom。
+    /// 以字符串存，配置里认不出来的值一律当 None，窗口当普通窗口显示。
+    /// 只记贴边，不记收起——下次打开永远是展开的，鼠标滑到才收。
+    /// </summary>
+    public string TranslateDockEdge { get; set; } = "None";
+
     // ---- 天气 ----
     /// <summary>默认天气城市。</summary>
     public const string DefaultWeatherCity = "北京";
@@ -180,6 +187,7 @@ public sealed class WidgetSettings
         TranslateTop = source.TranslateTop;
         TranslateWidth = source.TranslateWidth;
         TranslateHeight = source.TranslateHeight;
+        TranslateDockEdge = source.TranslateDockEdge;
         ShowWeather = source.ShowWeather;
         WeatherCity = source.WeatherCity;
         WeatherRefreshMinutes = source.WeatherRefreshMinutes;

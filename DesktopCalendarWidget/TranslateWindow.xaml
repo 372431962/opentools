@@ -14,70 +14,87 @@
         <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0"
                             CornerRadius="0" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
-    <Border Padding="12" BorderBrush="{StaticResource Border}" BorderThickness="1">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+    <Grid>
+        <Border x:Name="BodyHost" Padding="12" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                MouseLeave="BodyHost_MouseLeave">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-            <Grid Background="Transparent" MouseLeftButtonDown="Header_MouseLeftButtonDown">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#EFE6DA" CornerRadius="9" Padding="8,3">
-                        <TextBlock x:Name="DirectionText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
-                    </Border>
-                    <TextBlock x:Name="DetectText" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource MutedInk}"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <ToggleButton x:Name="TopmostToggle" Width="28" Height="26" FontSize="13" Click="TopmostToggle_Click"
-                                  ToolTip="{x:Static loc:Loc.TranslateTopmostCheck}">📌</ToggleButton>
-                    <Button Style="{StaticResource IconButton}" Content="{x:Static loc:Loc.TranslateSwap}" Width="28" Height="26" FontSize="13" Margin="4,0,0,0"
-                            Click="SwapButton_Click"/>
-                    <Button Style="{StaticResource IconButton}" Content="✕" Width="28" Height="26" FontSize="13" Margin="4,0,0,0"
-                            ToolTip="{x:Static loc:Loc.TranslateClose}" Click="CloseButton_Click"/>
-                </StackPanel>
-            </Grid>
-
-            <Border Grid.Row="1" Margin="0,8,0,0" CornerRadius="10" BorderBrush="{StaticResource Border}" BorderThickness="1"
-                    Background="{StaticResource PanelBackground}">
-                <Grid>
-                    <TextBox x:Name="InputBox" BorderThickness="0" Background="Transparent" Padding="10,8" FontSize="14"
-                             AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                             TextChanged="InputBox_TextChanged" PreviewKeyDown="InputBox_PreviewKeyDown"/>
-                    <TextBlock x:Name="InputHint" Margin="11,10,11,10" FontSize="14" IsHitTestVisible="False"
-                               Text="{x:Static loc:Loc.TranslateInputHint}" Foreground="{StaticResource MutedInk}" TextWrapping="Wrap"/>
+                <Grid Background="Transparent" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#EFE6DA" CornerRadius="9" Padding="8,3">
+                            <TextBlock x:Name="DirectionText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                        </Border>
+                        <TextBlock x:Name="DetectText" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource MutedInk}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource IconButton}" Content="⇥" Width="28" Height="26" FontSize="13"
+                                ToolTip="{x:Static loc:Loc.TranslateDockTip}" Click="DockButton_Click"/>
+                        <ToggleButton x:Name="TopmostToggle" Width="28" Height="26" FontSize="13" Click="TopmostToggle_Click"
+                                      Margin="4,0,0,0" ToolTip="{x:Static loc:Loc.TranslateTopmostCheck}">📌</ToggleButton>
+                        <Button Style="{StaticResource IconButton}" Content="{x:Static loc:Loc.TranslateSwap}" Width="28" Height="26" FontSize="13" Margin="4,0,0,0"
+                                Click="SwapButton_Click"/>
+                        <Button Style="{StaticResource IconButton}" Content="✕" Width="28" Height="26" FontSize="13" Margin="4,0,0,0"
+                                ToolTip="{x:Static loc:Loc.TranslateClose}" Click="CloseButton_Click"/>
+                    </StackPanel>
                 </Grid>
-            </Border>
 
-            <Border Grid.Row="2" Margin="0,6,0,0" CornerRadius="10" BorderBrush="{StaticResource Border}" BorderThickness="1"
-                    Background="#F1ECE3">
-                <Grid>
-                    <TextBox x:Name="ResultBox" BorderThickness="0" Background="Transparent" Padding="10,8" FontSize="14"
-                             IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                             Foreground="{StaticResource Ink}" TextChanged="ResultBox_TextChanged"/>
-                    <TextBlock x:Name="ResultHint" Margin="11,10,11,10" FontSize="14" IsHitTestVisible="False"
-                               Text="{x:Static loc:Loc.TranslateResultHint}" Foreground="{StaticResource MutedInk}" TextWrapping="Wrap"/>
+                <Border Grid.Row="1" Margin="0,8,0,0" CornerRadius="10" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                        Background="{StaticResource PanelBackground}">
+                    <Grid>
+                        <TextBox x:Name="InputBox" BorderThickness="0" Background="Transparent" Padding="10,8" FontSize="14"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 TextChanged="InputBox_TextChanged" PreviewKeyDown="InputBox_PreviewKeyDown"/>
+                        <TextBlock x:Name="InputHint" Margin="11,10,11,10" FontSize="14" IsHitTestVisible="False"
+                                   Text="{x:Static loc:Loc.TranslateInputHint}" Foreground="{StaticResource MutedInk}" TextWrapping="Wrap"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="2" Margin="0,6,0,0" CornerRadius="10" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                        Background="#F1ECE3">
+                    <Grid>
+                        <TextBox x:Name="ResultBox" BorderThickness="0" Background="Transparent" Padding="10,8" FontSize="14"
+                                 IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 Foreground="{StaticResource Ink}" TextChanged="ResultBox_TextChanged"/>
+                        <TextBlock x:Name="ResultHint" Margin="11,10,11,10" FontSize="14" IsHitTestVisible="False"
+                                   Text="{x:Static loc:Loc.TranslateResultHint}" Foreground="{StaticResource MutedInk}" TextWrapping="Wrap"/>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row="3" Margin="0,8,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="RunButton" Content="{x:Static loc:Loc.TranslateRun}" FontSize="12" Padding="12,5"
+                                Background="{StaticResource Accent}" Foreground="White" Click="RunButton_Click"/>
+                        <Button x:Name="CopyButton" Content="{x:Static loc:Loc.TranslateCopy}" FontSize="12" Padding="12,5" Margin="6,0,0,0"
+                                Click="CopyButton_Click"/>
+                        <Button Content="{x:Static loc:Loc.TranslateClear}" FontSize="12" Padding="12,5" Margin="6,0,0,0"
+                                Click="ClearButton_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="CharCountText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11"
+                               Foreground="{StaticResource MutedInk}"/>
                 </Grid>
-            </Border>
 
-            <Grid Grid.Row="3" Margin="0,8,0,0">
-                <StackPanel Orientation="Horizontal">
-                    <Button x:Name="RunButton" Content="{x:Static loc:Loc.TranslateRun}" FontSize="12" Padding="12,5"
-                            Background="{StaticResource Accent}" Foreground="White" Click="RunButton_Click"/>
-                    <Button x:Name="CopyButton" Content="{x:Static loc:Loc.TranslateCopy}" FontSize="12" Padding="12,5" Margin="6,0,0,0"
-                            Click="CopyButton_Click"/>
-                    <Button Content="{x:Static loc:Loc.TranslateClear}" FontSize="12" Padding="12,5" Margin="6,0,0,0"
-                            Click="ClearButton_Click"/>
-                </StackPanel>
-                <TextBlock x:Name="CharCountText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11"
-                           Foreground="{StaticResource MutedInk}"/>
+                <TextBlock x:Name="StatusText" Grid.Row="4" Margin="0,6,0,0" FontSize="11" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{StaticResource MutedInk}"/>
             </Grid>
+        </Border>
 
-            <TextBlock x:Name="StatusText" Grid.Row="4" Margin="0,6,0,0" FontSize="11" TextTrimming="CharacterEllipsis"
-                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{StaticResource MutedInk}"/>
-        </Grid>
-    </Border>
+        <!-- 贴边收起后留在屏幕边缘的就是这个窄条：竖贴竖条、横贴横条，「译」字跟着转正。
+             收起时窗口本身缩到窄条那么大，所以这里铺满即可。 -->
+        <Border x:Name="DockTab" Visibility="Collapsed" Background="{StaticResource PanelBackground}"
+                BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="4"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                MouseEnter="DockTab_MouseEnter" MouseLeave="DockTab_MouseLeave"
+                MouseLeftButtonDown="DockTab_MouseLeftButtonDown">
+            <TextBlock x:Name="DockTabGlyph" Text="{x:Static loc:Loc.TranslateDockGlyph}" FontSize="13"
+                       FontWeight="SemiBold" Foreground="{StaticResource Accent}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+        </Border>
+    </Grid>
 </Window>

@@ -1,0 +1,176 @@
+namespace DesktopCalendarWidget;
+
+/// <summary>翻译窗贴边的方向。</summary>
+internal enum DockEdge
+{
+    None,
+    Left,
+    Right,
+    Top,
+    Bottom
+}
+
+/// <summary>贴齐之后的边与位置。</summary>
+internal readonly record struct DockHit(DockEdge Edge, double Left, double Top);
+
+/// <summary>
+/// 翻译窗贴边自动隐藏的几何。抽出来是为了能脱离 WPF 窗口直接测：四条边的吸附判定、
+/// 对齐后的落位、收起与还原时窄边条的位置都在这里算完，TranslateWindow 只负责把结果套到窗口上。
+///
+/// 坐标一律用工作区（去掉任务栏）而不是整块屏幕，窄边条才不会躲在任务栏后面。
+/// </summary>
+internal static class TranslateEdgeGeometry
+{
+    /// <summary>拖动时距离边缘多少像素以内算贴边。</summary>
+    internal const double SnapDistance = 20;
+
+    /// <summary>收起后留在屏幕边缘的窄边条厚度。20px 才放得下一个不糊掉的「译」字。</summary>
+    internal const double HiddenThickness = 20;
+
+    /// <summary>窄边条沿边方向的长度。</summary>
+    internal const double TabLength = 120;
+
+    /// <summary>
+    /// 拖完判断要不要贴边。取最近的那条边，近到 <see cref="SnapDistance"/> 以内才贴，
+    /// 否则返回 None —— 窗口摆在桌面中间时不该莫名其妙地粘到边上。
+    /// </summary>
+    public static DockHit Snap(double left, double top, double width, double height, ScreenRect work)
+    {
+        if (!Usable(left, top, width, height, work)) return default;
+        var edge = Closest(left, top, width, height, work, out var distance);
+        if (edge == DockEdge.None || Math.Abs(distance) > SnapDistance) return default;
+        return Aligned(edge, work, left, top, width, height);
+    }
+
+    /// <summary>
+    /// 不管离多远都贴到最近的那条边。顶栏的「⇥」按钮走这条：点了就该有反应，
+    /// 不该因为窗口此刻摆在桌面正中间就什么都不发生。
+    /// </summary>
+    public static DockHit Nearest(double left, double top, double width, double height, ScreenRect work)
+    {
+        if (!Usable(left, top, width, height, work)) return default;
+        var edge = Closest(left, top, width, height, work, out _);
+        return edge == DockEdge.None
+            ? default
+            : Aligned(edge, work, left, top, width, height);
+    }
+
+    private static bool Usable(double left, double top, double width, double height, ScreenRect work) =>
+        work.Width > 0 && work.Height > 0 && width > 0 && height > 0 &&
+        double.IsFinite(left) && double.IsFinite(top);
+
+    /// <summary>
+    /// 最近的那条边。判定顺序即优先级：同距离时靠前的先赢，左右边排在上下边之前——
+    /// 竖着贴省下的是宽度，横着贴省下的是高度，而窗口本来就是宽大于高，竖贴更划算。
+    /// </summary>
+    private static DockEdge Closest(
+        double left, double top, double width, double height, ScreenRect work, out double distance)
+    {
+        var best = DockEdge.None;
+        var bestDistance = double.MaxValue;
+        Consider(DockEdge.Left, left - work.Left, ref best, ref bestDistance);
+        Consider(DockEdge.Right, work.Right - (left + width), ref best, ref bestDistance);
+        Consider(DockEdge.Top, top - work.Top, ref best, ref bestDistance);
+        Consider(DockEdge.Bottom, work.Bottom - (top + height), ref best, ref bestDistance);
+        distance = bestDistance;
+        return best;
+    }
+
+    private static void Consider(DockEdge edge, double distance, ref DockEdge best, ref double bestDistance)
+    {
+        if (distance >= bestDistance) return;
+        best = edge;
+        bestDistance = distance;
+    }
+
+    /// <summary>
+    /// 按贴边方向对齐：贴齐的那条轴直接落到工作区边缘，垂直于它的坐标只夹进工作区。
+    /// 收起前后的展开位置因此永远是同一个点，来回切换不会漂。
+    /// </summary>
+    public static DockHit Aligned(DockEdge edge, ScreenRect work, double left, double top, double width, double height)
+    {
+        switch (edge)
+        {
+            case DockEdge.Left:
+                return new DockHit(edge, work.Left, Clamp(top, work.Top, work.Bottom - height));
+            case DockEdge.Right:
+                return new DockHit(edge, work.Right - width, Clamp(top, work.Top, work.Bottom - height));
+            case DockEdge.Top:
+                return new DockHit(edge, Clamp(left, work.Left, work.Right - width), work.Top);
+            case DockEdge.Bottom:
+                return new DockHit(edge, Clamp(left, work.Left, work.Right - width), work.Bottom - height);
+            default:
+                return new DockHit(DockEdge.None, left, top);
+        }
+    }
+
+    /// <summary>
+    /// 收起后窄边条的落位。left/top 传的是 <see cref="Aligned"/> 对齐后的展开位置，
+    /// 贴边的那一侧因此始终咬在工作区边缘上，横贴竖贴都不差一像素。
+    /// 沿边方向居中在展开窗口的中心，再夹进工作区，免得窄条跑到屏幕外抓不到。
+    /// </summary>
+    public static ScreenRect Collapsed(
+        DockEdge edge, ScreenRect work, double left, double top, double expandedWidth, double expandedHeight)
+    {
+        switch (edge)
+        {
+            case DockEdge.Left:
+                return new ScreenRect(left, TabTop(top, expandedHeight, work), HiddenThickness, TabLength);
+            case DockEdge.Right:
+                return new ScreenRect(
+                    left + expandedWidth - HiddenThickness, TabTop(top, expandedHeight, work),
+                    HiddenThickness, TabLength);
+            case DockEdge.Top:
+                return new ScreenRect(TabLeft(left, expandedWidth, work), top, TabLength, HiddenThickness);
+            case DockEdge.Bottom:
+                return new ScreenRect(
+                    TabLeft(left, expandedWidth, work), top + expandedHeight - HiddenThickness,
+                    TabLength, HiddenThickness);
+            default:
+                return new ScreenRect(left, top, expandedWidth, expandedHeight);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Collapsed"/> 的反函数：把窄条还原成展开窗口。贴边那一侧照旧咬在原处，
+    /// 沿边方向退回展开窗口的中心。
+    ///
+    /// 单独记一份展开矩形其实更稳（见 TranslateWindow.expandedRect），这里留给「直接拖窄条
+    /// 搬家」那条路径用：用户把窄条拖到哪，窗口就从哪展开，而不是弹回原来那条边。
+    /// </summary>
+    public static ScreenRect ExpandedFromTab(
+        DockEdge edge, ScreenRect work, ScreenRect tab, double width, double height)
+    {
+        switch (edge)
+        {
+            case DockEdge.Left:
+                return new ScreenRect(tab.Left, Untab(tab.Top, height, work.Top, work.Bottom), width, height);
+            case DockEdge.Right:
+                return new ScreenRect(tab.Right - width, Untab(tab.Top, height, work.Top, work.Bottom), width, height);
+            case DockEdge.Top:
+                return new ScreenRect(Untab(tab.Left, width, work.Left, work.Right), tab.Top, width, height);
+            case DockEdge.Bottom:
+                return new ScreenRect(Untab(tab.Left, width, work.Left, work.Right), tab.Bottom - height, width, height);
+            default:
+                return new ScreenRect(tab.Left, tab.Top, width, height);
+        }
+    }
+
+    /// <summary>竖贴时窄条沿竖直方向居中在展开窗口的中心。</summary>
+    private static double TabTop(double top, double expandedHeight, ScreenRect work) =>
+        Clamp(top + (expandedHeight - TabLength) / 2, work.Top, work.Bottom - TabLength);
+
+    /// <summary>横贴时窄条沿水平方向居中在展开窗口的中心。</summary>
+    private static double TabLeft(double left, double expandedWidth, ScreenRect work) =>
+        Clamp(left + (expandedWidth - TabLength) / 2, work.Left, work.Right - TabLength);
+
+    /// <summary>
+    /// 把居中过的窄条坐标还原回展开窗口那一侧的起始坐标。min/max 是那条轴上的工作区范围，
+    /// 竖贴传上下、横贴传左右——传反了窗口就会顺着错误的方向偏出去。
+    /// </summary>
+    private static double Untab(double position, double expandedExtent, double min, double max) =>
+        Clamp(position - (expandedExtent - TabLength) / 2, min, Math.Max(min, max - expandedExtent));
+
+    private static double Clamp(double value, double min, double max) =>
+        double.IsFinite(value) ? Math.Clamp(value, min, Math.Max(min, max)) : min;
+}
