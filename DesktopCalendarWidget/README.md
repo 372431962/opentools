@@ -20,9 +20,9 @@
 
 ## 下载与使用
 
-当前版本 **1.8.0**（2026-10-09 发布）。
+当前版本 **1.8.1**（2026-10-09 发布）。
 
-1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.8.0 直接下载](https://github.com/372431962/opentools/releases/tag/v1.8.0)，选择 `DesktopCalendarWidget-1.8.0-win-x64.msi`。
+1. 前往 [最新版本下载页](https://github.com/372431962/opentools/releases/latest) 或 [1.8.1 直接下载](https://github.com/372431962/opentools/releases/tag/v1.8.1)，选择 `DesktopCalendarWidget-1.8.1-win-x64.msi`。
 2. 在 Windows 10/11 x64 上双击 MSI 安装。安装包包含 .NET 运行时，无需另装 .NET SDK。可从任意旧版本直接覆盖安装，用户数据与缓存保留。
 3. 从桌面或开始菜单的「桌面日历」快捷方式启动，通过挂件右上角「⋯」或托盘菜单打开设置。
 
@@ -242,7 +242,7 @@ dotnet build .\DesktopCalendarWidget.csproj -c Release
 dotnet run --project .\DesktopCalendarWidget.csproj
 ```
 
-版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.8.0**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
+版本号只写在 `DesktopCalendarWidget.csproj` 的 `<Version>` 里（当前 **1.8.1**），打包脚本与程序内的「当前版本 v{…}」都取自它。生成 Windows x64 安装包，使用 **WiX 5.0.2**：
 
 ```powershell
 dotnet tool install --global wix --version 5.0.2
@@ -262,6 +262,8 @@ msiexec /i "artifacts\DesktopCalendarWidget-<版本>-win-x64.msi"
 ```
 
 发布新版本时递增 `<Version>`，并把同样的号写成 `v<版本>` 标签；`-Version` 参数只在需要临时覆盖时使用。
+
+版本号不能只用来区分 Git 提交，还得让 MSI 认得出「这是新包」：`product.wxs` 没写 `ProductCode`，它由版本自动生成，同版本重装属于修复安装，而 exe 的 `FileVersion` 只跟着 `<Version>` 的前三段走，同版本新旧两个包的 exe 版本号一模一样，MSI 按文件版本判定「已是最新」就会跳过覆盖。改完代码要重新安装时，先递增 `<Version>`。
 
 回归测试位于仓库根目录的 `tests`，直接链接生产源码，无第三方测试包依赖。从仓库根目录运行：
 
