@@ -107,7 +107,7 @@ With the current data the weekend actually has {2} rest day(s) (make-up days tak
   <data name="LockCheck" xml:space="preserve"><value>Lock position</value></data>
   <data name="ClickThroughCheck" xml:space="preserve"><value>Click-through (stops dragging and right-click)</value></data>
   <data name="StartWithWindowsCheck" xml:space="preserve"><value>Start with Windows</value></data>
-  <data name="HotkeyNote" xml:space="preserve"><value>Shortcuts: Ctrl+Alt+C toggles click-through, Ctrl+Alt+L toggles the position lock</value></data>
+  <data name="HotkeyNote" xml:space="preserve"><value>Shortcuts: Ctrl+Alt+C toggles click-through, Ctrl+Alt+L toggles the position lock, Ctrl+Alt+T quick-translates the clipboard</value></data>
   <data name="SectionOnline" xml:space="preserve"><value>Online update</value></data>
   <data name="OnlineExplainer" xml:space="preserve"><value>Fetches the holidays for this year and next from a public endpoint and saves them locally; on failure the local data stays in use.</value></data>
   <data name="UpdateUrlLabel" xml:space="preserve"><value>Update URL ({0} is the year)</value></data>
@@ -132,6 +132,7 @@ The existing local data is still in use.</value></data>
   <data name="NoHolidayData" xml:space="preserve"><value>The endpoint returned no recognisable dates.</value></data>
   <!-- Translate -->
   <data name="MenuTranslate" xml:space="preserve"><value>Translate</value></data>
+  <data name="MenuQuickTranslate" xml:space="preserve"><value>Quick-translate clipboard</value></data>
   <data name="TranslateTitle" xml:space="preserve"><value>Chinese / English</value></data>
   <data name="TranslateInputHint" xml:space="preserve"><value>Type or paste Chinese / English here...</value></data>
   <data name="TranslateResultHint" xml:space="preserve"><value>Translation appears here</value></data>
@@ -154,8 +155,10 @@ The existing local data is still in use.</value></data>
   <data name="TranslateFailed" xml:space="preserve"><value>Translation failed, check your network and try again</value></data>
   <data name="TranslateStatusFormat" xml:space="preserve"><value>{0} &#183; {1:0} ms</value></data>
   <data name="TranslateTopmostCheck" xml:space="preserve"><value>Always on top (above all windows)</value></data>
-  <data name="TranslateDockTip" xml:space="preserve"><value>Dock to a screen edge (click again to expand)</value></data>
+  <data name="TranslateDockTip" xml:space="preserve"><value>Dock to the nearest screen edge and collapse to the tab; click again to undock</value></data>
   <data name="TranslateDockGlyph" xml:space="preserve"><value>T</value></data>
+  <data name="TranslateQuickHint" xml:space="preserve"><value>Click the card to open the translate window</value></data>
+  <data name="TranslateQuickNoText" xml:space="preserve"><value>Nothing on the clipboard - copy some text first, then press the shortcut</value></data>
   <data name="TranslateClose" xml:space="preserve"><value>Close</value></data>
   <data name="TranslatePrivacyNote" xml:space="preserve"><value>Translations come from a third-party service; your text is sent to it.</value></data>
   <data name="TranslateCharCountFormat" xml:space="preserve"><value>{0} / {1}</value></data>

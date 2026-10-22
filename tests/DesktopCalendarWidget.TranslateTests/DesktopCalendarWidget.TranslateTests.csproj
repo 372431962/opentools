@@ -9,6 +9,7 @@
     <Compile Include="../../DesktopCalendarWidget/Models.cs" Link="Production/Models.cs" />
     <Compile Include="../../DesktopCalendarWidget/WindowPlacement.cs" Link="Production/WindowPlacement.cs" />
     <Compile Include="../../DesktopCalendarWidget/TranslateEdgeGeometry.cs" Link="Production/TranslateEdgeGeometry.cs" />
+    <Compile Include="../../DesktopCalendarWidget/CursorPlacement.cs" Link="Production/CursorPlacement.cs" />
     <Compile Include="../../DesktopCalendarWidget/Loc.cs" Link="Production/Loc.cs" />
     <Compile Include="../../DesktopCalendarWidget/HttpSupport.cs" Link="Production/HttpSupport.cs" />
     <Compile Include="../../DesktopCalendarWidget/SettingsService.cs" Link="Production/SettingsService.cs" />

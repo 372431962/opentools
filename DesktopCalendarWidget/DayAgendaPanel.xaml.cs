@@ -16,7 +16,16 @@ public partial class DayAgendaPanel : UserControl
 {
     private bool expanded;
 
-    public DayAgendaPanel() => InitializeComponent();
+    public DayAgendaPanel()
+    {
+        InitializeComponent();
+        // ScrollChanged 是冒泡事件，从列表内部的 ScrollViewer 传到 ListBox 上。
+        ItemList.AddHandler(ScrollViewer.ScrollChangedEvent,
+            new ScrollChangedEventHandler((_, e) =>
+            {
+                if (Math.Abs(e.VerticalChange) > 0.5) Scrolled?.Invoke();
+            }));
+    }
 
     /// <summary>展开态出现「✕」，收起态不出现。</summary>
     public void SetExpanded(bool isExpanded)
@@ -28,6 +37,8 @@ public partial class DayAgendaPanel : UserControl
     public event Action<ScheduleItem>? EditRequested;
     public event Action<DateTime>? AddRequested;
     public event Action? CloseRequested;
+    /// <summary>列表发生滚动。主窗口据此暂停天气粒子，避免两套动画抢渲染。</summary>
+    public event Action? Scrolled;
 
     private void AddButton_Click(object sender, RoutedEventArgs e) => AddRequested?.Invoke(ShownDate);
 

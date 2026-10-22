@@ -1,0 +1,41 @@
+<Window x:Class="DesktopCalendarWidget.QuickTranslatePopup"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:DesktopCalendarWidget"
+        Width="340" SizeToContent="Height" MinHeight="56"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        Background="Transparent" FontFamily="{StaticResource AppFont}" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        Title="{x:Static loc:Loc.TranslateTitle}">
+    <!-- 一张卡片就是一整个窗口：AllowsTransparency 让圆角外真正透明，
+         否则四角会拍出一块不透明的底色，贴在桌面上像个没做完的窗框。 -->
+    <Border x:Name="Card" Background="{StaticResource PanelBackground}"
+            BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10"
+            Padding="12,10" Effect="{StaticResource MenuShadow}"
+            MouseEnter="Card_MouseEnter" MouseLeave="Card_MouseLeave"
+            MouseLeftButtonUp="Card_MouseLeftButtonUp">
+        <StackPanel>
+            <!-- 原文放最上面且只留一行：先确认"翻的是这段"，再看译文。 -->
+            <TextBlock x:Name="SourceLine" FontSize="11.5" Foreground="{StaticResource MutedInk}"
+                       TextTrimming="CharacterEllipsis"/>
+            <ScrollViewer x:Name="ResultScroll" Margin="0,6,0,0" MaxHeight="168"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Visibility="Collapsed">
+                <TextBlock x:Name="ResultText" FontSize="14" Foreground="{StaticResource Ink}" TextWrapping="Wrap"/>
+            </ScrollViewer>
+            <TextBlock x:Name="StatusText" Margin="0,6,0,0" FontSize="11" Foreground="{StaticResource SubtleInk}"
+                       TextWrapping="Wrap"/>
+            <Grid Margin="0,8,0,0">
+                <TextBlock x:Name="HintText" FontSize="11" VerticalAlignment="Center"
+                           Foreground="{StaticResource SubtleInk}" Text="{x:Static loc:Loc.TranslateQuickHint}"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="CopyButton" Style="{StaticResource SecondaryButton}" Content="{x:Static loc:Loc.TranslateCopy}"
+                            FontSize="11" Padding="9,3" Visibility="Collapsed" Click="CopyButton_Click"/>
+                    <Button Style="{StaticResource IconButton}" Content="✕" Width="24" Height="22" FontSize="11"
+                            Margin="6,0,0,0" ToolTip="{x:Static loc:Loc.TranslateClose}" Click="CloseButton_Click"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

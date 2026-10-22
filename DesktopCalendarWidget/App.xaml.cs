@@ -58,6 +58,9 @@ public partial class App : Application
         MainWindow = window;
         window.AdoptTranslateWindow(replacement);
         window.Show();
+        // 新挂件是最后 Show 的，它会顺手把带过来的翻译窗压回底下。翻译窗既不在任务栏也不在
+        // Alt+Tab 里，被压住就等于丢了，所以重建完同样要走一次「抬到眼前」。
+        replacement?.Present();
         ShutdownMode = ShutdownMode.OnLastWindowClose;
     }
 

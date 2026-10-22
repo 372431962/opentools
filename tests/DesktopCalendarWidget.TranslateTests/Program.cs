@@ -760,7 +760,12 @@ internal static class Program
         });
         Run("do not snap just outside the threshold", () =>
         {
-            Equal(DockEdge.None, TranslateEdgeGeometry.Snap(21, 300, 500, 396, work).Edge, "21px away");
+            Equal(DockEdge.None, TranslateEdgeGeometry.Snap(49, 300, 500, 396, work).Edge, "49px away");
+        });
+        Run("snap inside the widened threshold", () =>
+        {
+            // 往边上甩，手停在离边 40px 是最常见的一次；旧判据 20px 以内才吸，这次就没反应。
+            Equal(DockEdge.Left, TranslateEdgeGeometry.Snap(40, 300, 500, 396, work).Edge, "40px away");
         });
         Run("snap when the window is dragged half off screen", () =>
         {
@@ -768,6 +773,21 @@ internal static class Program
             var hit = TranslateEdgeGeometry.Snap(-15, 300, 500, 396, work);
             Equal(DockEdge.Left, hit.Edge, "edge");
             Equal(0.0, hit.Left, "pulled back on screen");
+        });
+        Run("dragging far past an edge still snaps to that edge", () =>
+        {
+            // 越界多少都算贴上：判据取绝对值的话，越是用力往边上甩越不吸。
+            var hit = TranslateEdgeGeometry.Snap(-320, 300, 500, 396, work);
+            Equal(DockEdge.Left, hit.Edge, "edge");
+            Equal(0.0, hit.Left, "pulled back flush to the left");
+            Equal(300.0, hit.Top, "cross axis kept");
+        });
+        Run("an overshoot pulls the window back instead of following it off screen", () =>
+        {
+            // 甩过头还会把窗口带进屏幕里，不会记住一个屏幕外的位置下次开不出来。
+            var hit = TranslateEdgeGeometry.Snap(600, 1200, 500, 396, work);
+            Equal(DockEdge.Bottom, hit.Edge, "edge");
+            Equal(644.0, hit.Top, "flush to work area bottom");
         });
         Run("nearest edge wins over the declared priority", () =>
         {
@@ -806,15 +826,15 @@ internal static class Program
         {
             var rect = TranslateEdgeGeometry.Collapsed(DockEdge.Left, work, 0, 300, 500, 396);
             Equal(0.0, rect.Left, "left edge");
-            Equal(TranslateEdgeGeometry.HiddenThickness, rect.Width, "thin");
-            Equal(TranslateEdgeGeometry.TabLength, rect.Height, "tab length");
-            Equal(438.0, rect.Top, "centered on the expanded window");
+            Equal(TranslateEdgeGeometry.HiddenThickness, rect.Width, "pill thickness");
+            Equal(TranslateEdgeGeometry.TabLength, rect.Height, "pill length");
+            Equal(418.0, rect.Top, "centered on the expanded window");
         });
         Run("collapsed tab keeps the right edge anchored", () =>
         {
             var rect = TranslateEdgeGeometry.Collapsed(DockEdge.Right, work, 1420, 300, 500, 396);
             Equal(work.Right, rect.Left + rect.Width, "right edge");
-            Equal(1900.0, rect.Left, "left of the tab");
+            Equal(1880.0, rect.Left, "left of the pill");
         });
         Run("collapsed tab keeps the top edge anchored", () =>
         {
@@ -851,15 +871,24 @@ internal static class Program
         Run("expanding a tab keeps the edge it was docked to", () =>
         {
             var rect = TranslateEdgeGeometry.ExpandedFromTab(
-                DockEdge.Right, work, new ScreenRect(1900, 400, 20, 120), 500, 396);
+                DockEdge.Right, work, new ScreenRect(1880, 400, 40, 160), 500, 396);
             Equal(work.Right, rect.Left + rect.Width, "still on the right edge");
         });
         Run("expanding a tab without a dock edge leaves it where it was dropped", () =>
         {
             var rect = TranslateEdgeGeometry.ExpandedFromTab(
-                DockEdge.None, work, new ScreenRect(800, 400, 20, 120), 500, 396);
+                DockEdge.None, work, new ScreenRect(800, 400, 40, 160), 500, 396);
             Equal(800.0, rect.Left, "left");
             Equal(400.0, rect.Top, "top");
+        });
+        Run("the collapsed pill is a click target, not a hairline", () =>
+        {
+            // 改成点一下才展开之后，厚度就是命中率本身：触屏的最小可点尺寸公认是 36px 左右，
+            // 20px 的边条在"必须点中"之后会显得怎么点都点不上。
+            True(TranslateEdgeGeometry.HiddenThickness >= 36,
+                $"pill is only {TranslateEdgeGeometry.HiddenThickness}px thick");
+            True(TranslateEdgeGeometry.TabLength >= 140,
+                $"pill is only {TranslateEdgeGeometry.TabLength}px long");
         });
         Run("nearest docks even when the window is far from every edge", () =>
         {
@@ -881,32 +910,40 @@ internal static class Program
         });
         Run("auto hide needs the pointer to be off the window", () =>
         {
-            // 光标还在窗口里就收不得：展开动画期间窄条 Stretch 铺满整窗，
+            // 光标还在窗口里就收不得：展开动画期间胶囊 Stretch 铺满整窗，
             // 撑开的瞬间正文会收到一次假的 MouseLeave，那时人根本没移开鼠标。
-            True(!TranslateEdgeGeometry.ShouldAutoHide(true, false, pointerInside: true), "pointer still inside");
-            True(TranslateEdgeGeometry.ShouldAutoHide(true, false, pointerInside: false), "pointer left");
+            True(!TranslateEdgeGeometry.ShouldAutoHide(true, false, pointerInside: true, typing: false), "pointer still inside");
+            True(TranslateEdgeGeometry.ShouldAutoHide(true, false, pointerInside: false, typing: false), "pointer left");
         });
         Run("auto hide stands down while a pointer is held", () =>
         {
             // 手指还按着就别收：收走的正是用户正在操作的东西。
-            True(!TranslateEdgeGeometry.ShouldAutoHide(true, true, pointerInside: false), "held");
+            True(!TranslateEdgeGeometry.ShouldAutoHide(true, true, pointerInside: false, typing: false), "held");
+        });
+        Run("auto hide stands down while the user is typing", () =>
+        {
+            // 把鼠标挪去别处（拖选原文、看参考页）再接着敲键盘很常见。
+            // 只按光标位置判定的话，收起的会是正在输入的那扇窗。
+            // 注意「正在输入」由最近一次敲键决定，不是「输入框还拿着焦点」——
+            // 后者点过一次就一直为真，窗口再也不会自动收。
+            True(!TranslateEdgeGeometry.ShouldAutoHide(true, false, pointerInside: false, typing: true), "typing");
         });
         Run("auto hide stands down when the window is not docked", () =>
         {
-            True(!TranslateEdgeGeometry.ShouldAutoHide(false, false, pointerInside: false), "undocked");
+            True(!TranslateEdgeGeometry.ShouldAutoHide(false, false, pointerInside: false, typing: false), "undocked");
         });
-        Run("the collapse scale matches the tab proportions on a vertical edge", () =>
+        Run("the collapse scale matches the pill proportions on a vertical edge", () =>
         {
             var (x, y) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 500, 396);
-            Equal(20d / 500, x, "thickness over width");
-            Equal(120d / 396, y, "tab length over height");
+            Equal(TranslateEdgeGeometry.HiddenThickness / 500d, x, "thickness over width");
+            Equal(TranslateEdgeGeometry.TabLength / 396d, y, "pill length over height");
         });
         Run("the collapse scale swaps axes on a horizontal edge", () =>
         {
-            // 横贴时窄条是横的：长边沿 X，短边沿 Y。两轴写反动画就会拉扁。
+            // 横贴时胶囊是横的：长边沿 X，短边沿 Y。两轴写反动画就会拉扁。
             var (x, y) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Top, 500, 396);
-            Equal(120d / 500, x, "tab length over width");
-            Equal(20d / 396, y, "thickness over height");
+            Equal(TranslateEdgeGeometry.TabLength / 500d, x, "pill length over width");
+            Equal(TranslateEdgeGeometry.HiddenThickness / 396d, y, "thickness over height");
         });
         Run("the collapse scale is never zero or inverted", () =>
         {
@@ -923,6 +960,55 @@ internal static class Program
             var (narrow, _) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 500, 396);
             var (wide, _) = TranslateEdgeGeometry.CollapsedScale(DockEdge.Left, 1000, 396);
             True(narrow > wide, "a wider window shrinks further to reach the same tab");
+        });
+
+        // ---- 速译卡片的落位 ----
+        var card = new ScreenRect(0, 0, 340, 120);
+        var screen = new ScreenRect(0, 0, 1920, 1040);
+        Run("a card away from the edges opens to the lower right of the cursor", () =>
+        {
+            var spot = CursorPlacement.Near(800, 500, card.Width, card.Height, screen);
+            Equal(800 + CursorPlacement.DefaultGap, spot.Left, "right of the cursor");
+            Equal(500 + CursorPlacement.DefaultGap, spot.Top, "below the cursor");
+        });
+        Run("a card by the right edge flips to the left of the cursor", () =>
+        {
+            // 贴着右边缘还往右下开，等于把结果开出屏外——用户看到的又是"按了没反应"。
+            var spot = CursorPlacement.Near(1900, 500, card.Width, card.Height, screen);
+            Equal(1900 - CursorPlacement.DefaultGap - 340, spot.Left, "flipped to the left");
+            True(spot.Left + card.Width <= screen.Right, "fully on screen");
+        });
+        Run("a card by the bottom edge flips above the cursor", () =>
+        {
+            // 任务栏在底部，工作区下沿就是最常见的越界方向。
+            var spot = CursorPlacement.Near(800, 1000, card.Width, card.Height, screen);
+            Equal(1000 - CursorPlacement.DefaultGap - 120, spot.Top, "flipped above");
+            True(spot.Top + card.Height <= screen.Bottom, "fully on screen");
+        });
+        Run("a card larger than the work area stays on screen instead of vanishing", () =>
+        {
+            var spot = CursorPlacement.Near(1000, 900, 3000, 2000, screen);
+            Equal(0.0, spot.Left, "clamped to the work area left");
+            Equal(0.0, spot.Top, "clamped to the work area top");
+        });
+        Run("placement without a usable work area keeps the cursor point", () =>
+        {
+            // 拿不到显示器信息时宁可怕一点也不能丢到屏外，坐标原样交回去由调用方决定。
+            var spot = CursorPlacement.Near(100, 200, card.Width, card.Height, default);
+            Equal(100.0, spot.Left, "left");
+            Equal(200.0, spot.Top, "top");
+        });
+        Run("physical cursor pixels become DIP at the monitor scale", () =>
+        {
+            Equal(200.0, CursorPlacement.ToDip(400, 0, 0, 2), "150% scaling");
+            Equal(100.0, CursorPlacement.ToDip(400, 100, -50, 2), "offset origins subtract before dividing");
+        });
+        Run("an unreadable scale leaves the coordinate alone", () =>
+        {
+            // 取不到 DPI 就当 100%：偏一点还能看见，除以 0 会变成 Infinity 直接飞走。
+            Equal(400.0, CursorPlacement.ToDip(400, 0, 0, 0), "scale 0");
+            Equal(400.0, CursorPlacement.ToDip(400, 0, 0, double.NaN), "scale NaN");
+            Equal(0.0, CursorPlacement.ToDip(double.NaN, 0, 0, 1), "NaN cursor");
         });
 
         // ---- uapis.cn ----

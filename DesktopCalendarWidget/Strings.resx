@@ -107,7 +107,7 @@
   <data name="LockCheck" xml:space="preserve"><value>锁定位置</value></data>
   <data name="ClickThroughCheck" xml:space="preserve"><value>鼠标穿透（开启后无法拖动和右键操作）</value></data>
   <data name="StartWithWindowsCheck" xml:space="preserve"><value>随 Windows 启动</value></data>
-  <data name="HotkeyNote" xml:space="preserve"><value>快捷键：Ctrl+Alt+C 切换鼠标穿透，Ctrl+Alt+L 切换位置锁定</value></data>
+  <data name="HotkeyNote" xml:space="preserve"><value>快捷键：Ctrl+Alt+C 切换鼠标穿透，Ctrl+Alt+L 切换位置锁定，Ctrl+Alt+T 速译剪贴板</value></data>
   <data name="SectionOnline" xml:space="preserve"><value>联网更新</value></data>
   <data name="OnlineExplainer" xml:space="preserve"><value>手动从公开接口获取当前年和下一年的节假日，成功后保存到本地；失败时继续使用本地数据。</value></data>
   <data name="UpdateUrlLabel" xml:space="preserve"><value>更新地址（{0} 为年份）</value></data>
@@ -132,6 +132,7 @@
   <data name="NoHolidayData" xml:space="preserve"><value>接口没有返回可识别的日期数据。</value></data>
   <!-- 翻译 -->
   <data name="MenuTranslate" xml:space="preserve"><value>翻译</value></data>
+  <data name="MenuQuickTranslate" xml:space="preserve"><value>速译剪贴板</value></data>
   <data name="TranslateTitle" xml:space="preserve"><value>中英翻译</value></data>
   <data name="TranslateInputHint" xml:space="preserve"><value>在此输入或粘贴中文 / English…</value></data>
   <data name="TranslateResultHint" xml:space="preserve"><value>译文显示在这里</value></data>
@@ -154,8 +155,10 @@
   <data name="TranslateFailed" xml:space="preserve"><value>翻译失败，请检查网络后重试</value></data>
   <data name="TranslateStatusFormat" xml:space="preserve"><value>{0} · {1:0} ms</value></data>
   <data name="TranslateTopmostCheck" xml:space="preserve"><value>窗口置顶（显示在所有窗口之上）</value></data>
-  <data name="TranslateDockTip" xml:space="preserve"><value>贴到屏幕边缘（再次点击展开）</value></data>
+  <data name="TranslateDockTip" xml:space="preserve"><value>贴到最近的屏幕边并收成胶囊；已贴边时点击解除</value></data>
   <data name="TranslateDockGlyph" xml:space="preserve"><value>译</value></data>
+  <data name="TranslateQuickHint" xml:space="preserve"><value>点击卡片展开翻译窗</value></data>
+  <data name="TranslateQuickNoText" xml:space="preserve"><value>剪贴板里没有文本，先复制一段再按快捷键</value></data>
   <data name="TranslateClose" xml:space="preserve"><value>关闭</value></data>
   <data name="TranslatePrivacyNote" xml:space="preserve"><value>译文由第三方接口生成，输入内容会发送到该服务。</value></data>
   <data name="TranslateCharCountFormat" xml:space="preserve"><value>{0} / {1}</value></data>

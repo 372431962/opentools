@@ -11,7 +11,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-using System.Windows.Media.Effects;
+using System.Windows.Media.Animation;
+using DesktopCalendarWidget.Translate;
 using DesktopCalendarWidget.Update;
 using DesktopCalendarWidget.Weather;
 
@@ -25,8 +26,10 @@ public partial class MainWindow : Window
     private const uint ModNoRepeat = 0x4000;
     private const int HotkeyToggleClickThrough = 0x0C01;
     private const int HotkeyToggleLock = 0x0C02;
+    private const int HotkeyQuickTranslate = 0x0C03;
     private const uint VirtualKeyC = 0x43;
     private const uint VirtualKeyL = 0x4C;
+    private const uint VirtualKeyT = 0x54;
 
     private readonly SettingsService settingsService = new();
     private WidgetSettings settings = new();
@@ -55,12 +58,15 @@ public partial class MainWindow : Window
     private IntPtr windowHandle;
     private bool clickThroughHotkeyAvailable;
     private bool lockHotkeyAvailable;
+    private bool quickTranslateHotkeyAvailable;
     private TrayIcon? trayIcon;
     private WeatherService? weatherService;
     private DispatcherTimer? weatherTimer;
     private DispatcherTimer? midnightTimer;
     private DispatcherTimer? courseReminderTimer;
     private TranslateWindow? translateWindow;
+    /// <summary>Ctrl+Alt+T 弹出来的结果卡，同一时间只留一张。</summary>
+    private QuickTranslatePopup? quickPopup;
     private UpdateFlow? updateFlow;
     private WeatherScene? weatherScene;
 
@@ -95,6 +101,7 @@ public partial class MainWindow : Window
         if (windowHandle == IntPtr.Zero) return;
         clickThroughHotkeyAvailable = RegisterHotKey(windowHandle, HotkeyToggleClickThrough, ModControl | ModAlt | ModNoRepeat, VirtualKeyC);
         lockHotkeyAvailable = RegisterHotKey(windowHandle, HotkeyToggleLock, ModControl | ModAlt | ModNoRepeat, VirtualKeyL);
+        quickTranslateHotkeyAvailable = RegisterHotKey(windowHandle, HotkeyQuickTranslate, ModControl | ModAlt | ModNoRepeat, VirtualKeyT);
         trayIcon = new TrayIcon(windowHandle, BuildTrayToolTip(), Environment.ProcessPath);
     }
 
@@ -192,6 +199,8 @@ public partial class MainWindow : Window
         {
             panel.EditRequested += EditScheduleItem;
             panel.AddRequested += _ => AddScheduleItem(drawerDate ?? schedulePanelDate);
+            // 列表滚动时天气粒子还在跑，两套动画会抢同一帧；滚动期间先让粒子停一下。
+            panel.Scrolled += PauseWeatherForInteraction;
         }
         BottomPanel.CloseRequested += () => CloseDrawer();
         DrawerPanel.CloseRequested += () => CloseDrawer();
@@ -203,6 +212,7 @@ public partial class MainWindow : Window
         var unavailable = new List<string>();
         if (!clickThroughHotkeyAvailable) unavailable.Add("Ctrl+Alt+C");
         if (!lockHotkeyAvailable) unavailable.Add("Ctrl+Alt+L");
+        if (!quickTranslateHotkeyAvailable) unavailable.Add("Ctrl+Alt+T");
         if (unavailable.Count == 0) return;
         var text = Loc.Fmt(Loc.HotkeysUnavailableFormat, string.Join(", ", unavailable));
         if (clickThroughDisabled) text = $"{Loc.HotkeyConflictText}{Environment.NewLine}{text}";
@@ -224,6 +234,10 @@ public partial class MainWindow : Window
         midnightTimer = null;
         courseReminderTimer?.Stop();
         courseReminderTimer = null;
+        weatherResumeTimer?.Stop();
+        weatherResumeTimer = null;
+        drawerAnimation?.Stop();
+        drawerAnimation = null;
         weatherScene?.Stop();
         weatherScene = null;
         if (translateWindow is not null)
@@ -231,6 +245,9 @@ public partial class MainWindow : Window
             translateWindow.Close();
             translateWindow = null;
         }
+        // 结果卡不是翻译窗的子级，挂件关了它还留在桌面上，直到自己的倒计时走完。
+        quickPopup?.Dismiss();
+        quickPopup = null;
         // 抽屉开着时窗口被左移过，存档要记「收起时应该在的位置」，否则下次启动挂件会偏一段。
         settings.Left = Left - AppliedLeftShift;
         settings.Top = Top;
@@ -248,6 +265,7 @@ public partial class MainWindow : Window
         if (windowHandle == IntPtr.Zero) return;
         UnregisterHotKey(windowHandle, HotkeyToggleClickThrough);
         UnregisterHotKey(windowHandle, HotkeyToggleLock);
+        UnregisterHotKey(windowHandle, HotkeyQuickTranslate);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -287,6 +305,10 @@ public partial class MainWindow : Window
                     settings.IsLocked = !settings.IsLocked;
                     settingsService.Save(settings);
                     ApplyLock();
+                    handled = true;
+                    break;
+                case HotkeyQuickTranslate:
+                    QuickTranslateFromClipboard();
                     handled = true;
                     break;
             }
@@ -345,6 +367,9 @@ public partial class MainWindow : Window
         settingsItem.Click += (_, _) => OpenSettings();
         var translateItem = new MenuItem { Header = Loc.MenuTranslate };
         translateItem.Click += (_, _) => OpenTranslate();
+        // 速译入口同时给菜单一份：热键要被占用（比如被截图工具抢了）时，鼠标也得有条路走。
+        var quickTranslateItem = new MenuItem { Header = Loc.MenuQuickTranslate, InputGestureText = "Ctrl+Alt+T" };
+        quickTranslateItem.Click += (_, _) => QuickTranslateFromClipboard();
         // 鼠标穿透时单击收不到，菜单是抽屉唯一的入口。
         var dayItem = new MenuItem { Header = Loc.MenuShowDay };
         dayItem.Click += (_, _) => ShowDrawerFor(schedulePanelDate);
@@ -356,6 +381,7 @@ public partial class MainWindow : Window
         exitItem.Click += (_, _) => Close();
         menu.Items.Add(settingsItem);
         menu.Items.Add(translateItem);
+        menu.Items.Add(quickTranslateItem);
         menu.Items.Add(dayItem);
         menu.Items.Add(visibilityItem);
         menu.Items.Add(new Separator());
@@ -397,13 +423,13 @@ public partial class MainWindow : Window
         if (windowHandle != IntPtr.Zero) SetForegroundWindow(windowHandle);
     }
 
-    private void RenderCalendar()
+    private void RenderCalendar(bool animate = false)
     {
         holidayMap = RestSchedule.CreateHolidayMap(holidays);
         weatherMap = weatherService?.Map ?? new Dictionary<DateTime, WeatherDay>();
         renderedWeatherMap = weatherMap;
         renderedWeatherStale = weatherService?.IsStale == true;
-        // 分桶先建好，后面 42 个格子就都是查表而不是全表扫描。
+        // 分桶先建好，后面最多 42 个格子就都是查表而不是全表扫描。
         agendaIndex = new AgendaIndex(scheduleItems);
         MonthTitle.Text = displayedMonth.ToString(Loc.MonthTitleFormat, Loc.CurrentCulture);
         MonthCaption.Text = BuildMonthCaption();
@@ -425,7 +451,12 @@ public partial class MainWindow : Window
         CalendarGrid.ColumnDefinitions.Clear();
         for (var column = 0; column < 7; column++) CalendarGrid.ColumnDefinitions.Add(new ColumnDefinition());
         CalendarGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
-        for (var row = 0; row < 6; row++) CalendarGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        // 按当月真正需要的周数排行（5 或 6），不要固定 6 行：只有 5 行的月份底下会空出
+        // 一整行，看起来像日历缺了一块。格子变高也不会影响内容，最坏情况仍按 6 行留余量。
+        var startOffset = (int)displayedMonth.DayOfWeek;
+        var daysInMonth = DateTime.DaysInMonth(displayedMonth.Year, displayedMonth.Month);
+        var rowCount = (startOffset + daysInMonth + 6) / 7;
+        for (var row = 0; row < rowCount; row++) CalendarGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         // 表格固定周日开头（列配色按 0/6 判断周末），只换文案不换顺序。
         string[] weekNames = Loc.WeekDayNames.Split(',');
@@ -440,18 +471,14 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = column is 0 or 6 ? FindBrush("WidgetWeekend") : FindBrush("WidgetMutedInk"),
-                Effect = (Effect)FindResource("TextShadow")
+                Foreground = column is 0 or 6 ? FindBrush("WidgetWeekend") : FindBrush("WidgetMutedInk")
             };
             Grid.SetRow(header, 0);
             Grid.SetColumn(header, column);
             CalendarGrid.Children.Add(header);
         }
 
-        var startOffset = (int)displayedMonth.DayOfWeek;
-        var daysInMonth = DateTime.DaysInMonth(displayedMonth.Year, displayedMonth.Month);
-
-        for (var cell = 0; cell < 42; cell++)
+        for (var cell = 0; cell < rowCount * 7; cell++)
         {
             var dayNumber = cell - startOffset + 1;
             if (dayNumber < 1 || dayNumber > daysInMonth) continue;
@@ -461,6 +488,21 @@ public partial class MainWindow : Window
             Grid.SetColumn(dayButton, cell % 7);
             CalendarGrid.Children.Add(dayButton);
         }
+
+        if (animate) AnimateCalendarIn();
+    }
+
+    /// <summary>
+    /// 翻月 / 回到今天的轻量过渡：只动 Opacity 与 TranslateTransform，不碰布局，
+    /// 所以不会触发整棵日历重排。分层窗口里这两项也走合成，代价远低于逐元素投影。
+    /// </summary>
+    private void AnimateCalendarIn()
+    {
+        var duration = TimeSpan.FromMilliseconds(150);
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        CalendarGrid.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, duration) { EasingFunction = easing });
+        calendarShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(7, 0, duration) { EasingFunction = easing });
+        PauseWeatherForInteraction();
     }
 
     private string BuildMonthCaption()
@@ -506,8 +548,7 @@ public partial class MainWindow : Window
             MaxWidth = 72,
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = HorizontalAlignment.Center,
-            ToolTip = Loc.Fmt(Loc.CourseTodayFormat, items.Count, string.Join(Loc.NameSeparator, items.Select(x => x.Title))),
-            Effect = (Effect)FindResource("TextShadow")
+            ToolTip = Loc.Fmt(Loc.CourseTodayFormat, items.Count, string.Join(Loc.NameSeparator, items.Select(x => x.Title)))
         };
     }
 
@@ -541,6 +582,33 @@ public partial class MainWindow : Window
         weatherScene.Apply(today);
     }
 
+    /// <summary>
+    /// 交互期间（滚动、翻月、抽屉开合）先停掉天气粒子，停手 420ms 后恢复。
+    /// 分层透明窗口是软件渲染，粒子和列表滚动同时跑时掉帧最明显。
+    /// </summary>
+    private void PauseWeatherForInteraction()
+    {
+        weatherScene?.Stop();
+        if (weatherResumeTimer is null)
+        {
+            weatherResumeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
+            weatherResumeTimer.Tick += (_, _) =>
+            {
+                weatherResumeTimer?.Stop();
+                weatherResumeTimer = null;
+                ApplyWeatherScene();
+            };
+        }
+        else
+        {
+            // 连续滚动时只把截止时间往后推，不重复建定时器。
+            weatherResumeTimer.Stop();
+        }
+        weatherResumeTimer.Start();
+    }
+
+    private DispatcherTimer? weatherResumeTimer;
+
     private string BuildLegendText()
     {
         var legend = settings.RestPattern == RestPattern.None ? Loc.LegendNoRest : Loc.LegendRest;
@@ -564,7 +632,7 @@ public partial class MainWindow : Window
         var weather = settings.ShowWeather && weatherMap.TryGetValue(date, out var found) ? found : null;
         var dayItems = SchedulesForDate(date);
 
-        // 格子是 640 宽 6 行高，内容有日期号、天气、课程摘要、农历、节日名五层。
+        // 格子最紧是 640 宽 6 行高，内容有日期号、天气、课程摘要、农历、节日名五层。
         // 五层全开要 89px，而格子里只有 61px，于是节日名被挤出格子、和下一行叠在一起。
         // 改法是压字号，并把农历和节日名合并成一行：两者都是补充信息，节日是用户
         // 特意打开开关要看的，所以节日优先，占了位置就不再看农历。
@@ -579,7 +647,6 @@ public partial class MainWindow : Window
             Text = date.Day.ToString(CultureInfo.InvariantCulture),
             FontSize = 17,
             FontWeight = isToday ? FontWeights.Bold : FontWeights.Normal,
-            Effect = (Effect)FindResource("TextShadow")
         });
         if (dayItems.Count > 0)
             dateHeader.Children.Add(new TextBlock { Text = $" ·{dayItems.Count}", FontSize = 10,
@@ -626,7 +693,6 @@ public partial class MainWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = 72,
-                Effect = (Effect)FindResource("TextShadow")
             });
         }
 
@@ -637,14 +703,10 @@ public partial class MainWindow : Window
         var isSelected = selectedDate == date.Date;
         var button = new Button
         {
+            Style = (Style)FindResource("CalendarDayButton"),
             Content = stack,
-            Margin = new Thickness(3),
-            Padding = new Thickness(3),
-            BorderThickness = new Thickness(isToday || isSelected ? 1.5 : 0.75),
-            BorderBrush = isSelected ? FindBrush("WidgetAccent")
-                : isToday ? FindBrush("WidgetAccent") : FindBrush("Border"),
-            Background = isSelected ? FindBrush("TodayBackground")
-                : isToday ? FindBrush("TodayBackground") : FindBrush("CalendarCellBackground"),
+            // 今天 / 选中态交给样式里的 Tag 触发器：代码再写一份 Background 会压住触发器。
+            Tag = isSelected ? "Selected" : isToday ? "Today" : null,
             ToolTip = toolTipText
         };
 
@@ -692,8 +754,7 @@ public partial class MainWindow : Window
         Text = text,
         FontSize = fontSize,
         Margin = margin ?? new Thickness(),
-        VerticalAlignment = VerticalAlignment.Center,
-        Effect = (Effect)FindResource("TextShadow")
+        VerticalAlignment = VerticalAlignment.Center
     };
 
     private static string BuildWeatherTip(WeatherDay weather, DateTime date)
@@ -732,8 +793,8 @@ public partial class MainWindow : Window
 
     private Brush FindBrush(string key) => (Brush)FindResource(key);
 
-    private void PreviousButton_Click(object sender, RoutedEventArgs e) { displayedMonth = displayedMonth.AddMonths(-1); RenderCalendar(); }
-    private void NextButton_Click(object sender, RoutedEventArgs e) { displayedMonth = displayedMonth.AddMonths(1); RenderCalendar(); }
+    private void PreviousButton_Click(object sender, RoutedEventArgs e) { displayedMonth = displayedMonth.AddMonths(-1); RenderCalendar(animate: true); }
+    private void NextButton_Click(object sender, RoutedEventArgs e) { displayedMonth = displayedMonth.AddMonths(1); RenderCalendar(animate: true); }
     private void TodayButton_Click(object sender, RoutedEventArgs e) => GoToToday();
 
     // ---- 日程抽屉 ----
@@ -880,6 +941,7 @@ public partial class MainWindow : Window
     private void AnimateDrawerColumn(double from, double to, Action? onCompleted = null)
     {
         drawerAnimation?.Stop();
+        PauseWeatherForInteraction();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(DrawerFrameMs) };
         var elapsed = 0.0;
         timer.Tick += (_, _) =>
@@ -945,7 +1007,7 @@ public partial class MainWindow : Window
     private void GoToToday()
     {
         displayedMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        RenderCalendar();
+        RenderCalendar(animate: true);
     }
 
     /// <summary>抽屉开着时 Esc 收起。除了点「✕」和再点同一天之外的第三条退路。</summary>
@@ -968,6 +1030,9 @@ public partial class MainWindow : Window
         settingsItem.Click += (_, _) => OpenSettings();
         var translateItem = new MenuItem { Header = Loc.MenuTranslate };
         translateItem.Click += (_, _) => OpenTranslate();
+        // 速译入口同时给菜单一份：热键要被占用（比如被截图工具抢了）时，鼠标也得有条路走。
+        var quickTranslateItem = new MenuItem { Header = Loc.MenuQuickTranslate, InputGestureText = "Ctrl+Alt+T" };
+        quickTranslateItem.Click += (_, _) => QuickTranslateFromClipboard();
         // 鼠标穿透时单击收不到，菜单是抽屉唯一的入口。
         var dayItem = new MenuItem { Header = Loc.MenuShowDay };
         dayItem.Click += (_, _) => ShowDrawerFor(schedulePanelDate);
@@ -985,6 +1050,7 @@ public partial class MainWindow : Window
         exitItem.Click += (_, _) => Close();
         menu.Items.Add(settingsItem);
         menu.Items.Add(translateItem);
+        menu.Items.Add(quickTranslateItem);
         menu.Items.Add(dayItem);
         menu.Items.Add(lockItem);
         menu.Items.Add(clickItem);
@@ -999,15 +1065,159 @@ public partial class MainWindow : Window
     /// <summary>翻译窗单例：已开着就提到前面，没有才新建。</summary>
     private void OpenTranslate()
     {
-        if (translateWindow is null)
+        var window = EnsureTranslateWindow();
+        // 抬 Z 序、展开边缘胶囊、把屏幕外的位置夹回来都在 Present 里：
+        // 这里不能只 Show() + Activate()，原因见 TranslateWindow.Present 的注释。
+        window.Present();
+    }
+
+    /// <summary>
+    /// 翻译窗单例。速译也走它，为的是缓存与 TranslateService 只有一份，
+    /// 理由见 <see cref="TranslateWindow.QuickTranslateAsync"/>。
+    /// </summary>
+    private TranslateWindow EnsureTranslateWindow()
+    {
+        if (translateWindow is not null) return translateWindow;
+        translateWindow = new TranslateWindow(settings, settingsService);
+        translateWindow.Closed += (_, _) => translateWindow = null;
+        return translateWindow;
+    }
+
+    /// <summary>速译卡片点开时用：把原文交给翻译窗，屏幕上永远只留一个翻译界面。</summary>
+    private void OpenTranslateWithText(string text)
+    {
+        var window = EnsureTranslateWindow();
+        window.Present();
+        // 空剪贴板那张卡片没有原文可交。这时候展开成空白输入框就够了，
+        // 再去 Focus、把光标定位到一句不存在的话上，只会让用户以为刚才复制的东西丢了。
+        if (!string.IsNullOrEmpty(text)) window.LoadSource(text);
+    }
+
+    /// <summary>
+    /// Ctrl+Alt+T：剪贴板里有什么就翻什么，结果开成光标旁边一张小卡，读完自己淡走。
+    ///
+    /// 卡片还开着时再按一次不是又翻一遍，而是带着原文去开完整窗口——连着按说明要看全文、
+    /// 要改原文，这时候再弹一张一模一样的卡片只会挡路。
+    /// </summary>
+    private void QuickTranslateFromClipboard()
+    {
+        if (quickPopup is { IsVisible: true } popup && !popup.IsDismissing)
         {
-            translateWindow = new TranslateWindow(settings, settingsService);
-            translateWindow.Closed += (_, _) => translateWindow = null;
-            translateWindow.Show();
+            var carrying = popup.SourceText;
+            popup.Dismiss();
+            OpenTranslateWithText(carrying);
             return;
         }
-        translateWindow.Show();
-        translateWindow.Activate();
+        StartQuickPopup(ReadClipboardText());
+    }
+
+    /// <summary>
+    /// 剪贴板取不到就当没有文本。热键是按了要立刻看见反应的，
+    /// 为一次被别的进程占住的剪贴板弹 MessageBox 会把用户正敲着字的那个窗口顶掉。
+    /// </summary>
+    private static string ReadClipboardText()
+    {
+        try
+        {
+            return Clipboard.GetText().Trim();
+        }
+        catch (ExternalException)
+        {
+            return "";
+        }
+    }
+
+    private void StartQuickPopup(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            var empty = NewQuickPopup();
+            empty.Present("");
+            empty.ShowMessage(Loc.TranslateQuickNoText);
+            return;
+        }
+        var popup = NewQuickPopup();
+        popup.Present(text);
+        _ = FillQuickPopupAsync(popup, text);
+    }
+
+    /// <summary>建新卡之前先收掉旧卡：屏幕上同时飘两张速译卡片没人分得清哪张是新的。</summary>
+    private QuickTranslatePopup NewQuickPopup()
+    {
+        quickPopup?.Dismiss();
+        var popup = new QuickTranslatePopup();
+        popup.ExpandRequested += source =>
+        {
+            popup.Dismiss();
+            OpenTranslateWithText(source);
+        };
+        popup.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(quickPopup, popup)) quickPopup = null;
+        };
+        quickPopup = popup;
+        return popup;
+    }
+
+    /// <summary>
+    /// 把结果写回卡片。
+    ///
+    /// 只为速译临时建出来的翻译窗用完就收掉：留一个隐藏实例在进程里，
+    /// 换语言重建主窗口时它会被当成"带过来的翻译窗"显示出来，用户会莫名看到窗口弹开。
+    /// 期间用户要是从菜单打开了翻译窗，IsVisible 已经是真，就不关了。
+    /// </summary>
+    private async Task FillQuickPopupAsync(QuickTranslatePopup popup, string text)
+    {
+        var transient = translateWindow is null;
+        TranslateOutcome? outcome = null;
+        string? failure = null;
+        try
+        {
+            outcome = await EnsureTranslateWindow().QuickTranslateAsync(text, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            failure = ex.Message;
+        }
+        finally
+        {
+            if (transient && translateWindow is { IsVisible: false } window)
+            {
+                translateWindow = null;
+                window.Close();
+            }
+        }
+        // 结果回来时卡片可能已经被点掉或淡出了，往关了的目标上写只会白写一遍。
+        if (!popup.IsVisible || popup.IsDismissing) return;
+        if (outcome is null || failure is not null)
+        {
+            popup.ShowMessage(Loc.TranslateFailed);
+            return;
+        }
+        switch (outcome.Status)
+        {
+            case TranslateStatus.Ok:
+                popup.ShowResult(outcome.Text ?? "", QuickStatusText(outcome));
+                break;
+            case TranslateStatus.Unsupported:
+                popup.ShowMessage(Loc.TranslateUnsupported);
+                break;
+            default:
+                popup.ShowMessage(Loc.TranslateFailed);
+                break;
+        }
+    }
+
+    /// <summary>卡片底部那行来源说明，与翻译窗状态栏同一套文案，两处对得上。</summary>
+    private static string QuickStatusText(TranslateOutcome outcome)
+    {
+        var status = outcome.FromCache
+            ? Loc.TranslateCached
+            : outcome.IsOffline
+                ? Loc.Fmt(Loc.TranslateStatusFormat, Loc.TranslateOfflineNote, outcome.ElapsedMs)
+                : Loc.Fmt(Loc.TranslateStatusFormat, outcome.Source.ToString(), outcome.ElapsedMs);
+        if (outcome.Truncated) status = $"{status} · {Loc.Fmt(Loc.TranslateTooLong, TranslateService.MaxLength)}";
+        return status;
     }
 
     /// <summary>交出翻译窗的所有权，让它不随本窗口关闭：切换语言重建主窗口时用。</summary>

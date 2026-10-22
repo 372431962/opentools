@@ -15,7 +15,8 @@ using System.Linq;
 internal static class CalendarCellFit
 {
     // 与 MainWindow.xaml 保持一致：940 高的窗口减去外框、页头、翻月行、
-    // 底部日程条和图例，剩下的才是日历网格。
+    // 底部日程条和图例，剩下的才是日历网格。按 6 行算，是行高最紧的情况；
+    // 只有 5 行的月份格子更高，自然也放得下。
     private const double WidgetHeight = 940;
     private const double Chrome = 52;
     private const double Header = 78;

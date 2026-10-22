@@ -6,6 +6,8 @@
         Width="640" Height="820" MinWidth="560" MinHeight="720"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ResizeMode="CanResize" Topmost="False" Icon="/Assets/app.ico"
+        FontFamily="{StaticResource AppFont}" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         PreviewKeyDown="Window_PreviewKeyDown"
         Title="{x:Static loc:Loc.AppTitle}">
     <Border x:Name="Chrome" Margin="10" Padding="16" Background="{StaticResource WidgetSurface}" BorderBrush="{StaticResource WidgetSurfaceBorder}" BorderThickness="1" CornerRadius="12">
@@ -33,21 +35,25 @@
                     <Grid MouseLeftButtonDown="Header_MouseLeftButtonDown">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock x:Name="MonthTitle" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource Ink}" Effect="{StaticResource TextShadow}"/>
-                            <TextBlock x:Name="TodaySummary" Margin="0,4,0,0" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource WidgetMutedInk}" Effect="{StaticResource TextShadow}"/>
+                            <TextBlock x:Name="MonthTitle" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+                            <TextBlock x:Name="TodaySummary" Margin="0,4,0,0" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource WidgetMutedInk}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button x:Name="TodayButton" Style="{StaticResource WidgetButton}" Content="{x:Static loc:Loc.TodayButton}" Click="TodayButton_Click" Margin="0,2,2,0" Padding="10,6" Effect="{StaticResource TextShadow}"/>
-                            <Button Style="{StaticResource IconButton}" Content="⋯" FontSize="22" Click="MenuButton_Click" ToolTip="{x:Static loc:Loc.MenuButtonTip}" Effect="{StaticResource TextShadow}"/>
+                            <Button x:Name="TodayButton" Style="{StaticResource WidgetButton}" Content="{x:Static loc:Loc.TodayButton}" Click="TodayButton_Click" Margin="0,2,2,0" Padding="10,6"/>
+                            <Button Style="{StaticResource IconButton}" Content="⋯" FontSize="22" Click="MenuButton_Click" ToolTip="{x:Static loc:Loc.MenuButtonTip}"/>
                         </StackPanel>
                     </Grid>
                     <Grid Grid.Row="1" Margin="0,16,0,8" Background="Transparent">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                        <Button Style="{StaticResource IconButton}" Content="‹" FontSize="26" Click="PreviousButton_Click" ToolTip="{x:Static loc:Loc.PreviousMonthTip}" Effect="{StaticResource TextShadow}"/>
-                        <TextBlock x:Name="MonthCaption" Grid.Column="1" VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource WidgetMutedInk}" Effect="{StaticResource TextShadow}"/>
-                        <Button Style="{StaticResource IconButton}" Grid.Column="2" Content="›" FontSize="26" HorizontalAlignment="Right" Click="NextButton_Click" ToolTip="{x:Static loc:Loc.NextMonthTip}" Effect="{StaticResource TextShadow}"/>
+                        <Button Style="{StaticResource IconButton}" Content="‹" FontSize="26" Click="PreviousButton_Click" ToolTip="{x:Static loc:Loc.PreviousMonthTip}"/>
+                        <TextBlock x:Name="MonthCaption" Grid.Column="1" VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource WidgetMutedInk}"/>
+                        <Button Style="{StaticResource IconButton}" Grid.Column="2" Content="›" FontSize="26" HorizontalAlignment="Right" Click="NextButton_Click" ToolTip="{x:Static loc:Loc.NextMonthTip}"/>
                     </Grid>
-                    <Grid x:Name="CalendarGrid" Grid.Row="2"/>
+                    <Grid x:Name="CalendarGrid" Grid.Row="2" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="calendarShift"/>
+                        </Grid.RenderTransform>
+                    </Grid>
                     <!--
                         高度写死，不跟着内容走。上面 CalendarGrid 是星号宽高、这一块原本是 Auto，
                         于是底部区域的空态/列表态高度差被日历整块吸收：打开抽屉时底部区域会重绑到
@@ -63,11 +69,11 @@
                         <Border Height="1" Background="{StaticResource Border}"/>
                         <local:DayAgendaPanel x:Name="BottomPanel" Grid.Row="1" Margin="0,8,0,0"/>
                         <TextBlock x:Name="Legend" Grid.Row="2" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{StaticResource WidgetMutedInk}" Effect="{StaticResource TextShadow}"/>
+                                   Foreground="{StaticResource WidgetMutedInk}"/>
                     </Grid>
                 </Grid>
                 <!-- 抽屉本体靠 RenderTransform 滑入，不参与列宽动画，免得每次开合都重排日历。 -->
-                <Border x:Name="Drawer" Grid.Column="1" Background="#14FFFFFF" BorderBrush="{StaticResource Border}"
+                <Border x:Name="Drawer" Grid.Column="1" Background="#1FFFFFFF" BorderBrush="{StaticResource Border}"
                         BorderThickness="{Binding DrawerBorderThickness, ElementName=Drawer}" Padding="14,16,14,16" Visibility="Collapsed">
                     <Border.RenderTransform>
                         <TranslateTransform x:Name="drawerTransform"/>

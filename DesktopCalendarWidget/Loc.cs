@@ -83,6 +83,7 @@ internal static class Loc
     public static string MenuClickThrough => Get(nameof(MenuClickThrough));
     public static string MenuTopmost => Get(nameof(MenuTopmost));
     public static string MenuTranslate => Get(nameof(MenuTranslate));
+    public static string MenuQuickTranslate => Get(nameof(MenuQuickTranslate));
     public static string MenuCheckUpdate => Get(nameof(MenuCheckUpdate));
 
     // 设置窗口
@@ -161,6 +162,8 @@ internal static class Loc
     public static string TranslateTopmostCheck => Get(nameof(TranslateTopmostCheck));
     public static string TranslateDockTip => Get(nameof(TranslateDockTip));
     public static string TranslateDockGlyph => Get(nameof(TranslateDockGlyph));
+    public static string TranslateQuickHint => Get(nameof(TranslateQuickHint));
+    public static string TranslateQuickNoText => Get(nameof(TranslateQuickNoText));
     public static string TranslateClose => Get(nameof(TranslateClose));
     public static string TranslatePrivacyNote => Get(nameof(TranslatePrivacyNote));
     public static string TranslateCharCountFormat => Get(nameof(TranslateCharCountFormat));
