@@ -1083,9 +1083,9 @@ internal static class Program
             var json = """
                 {"city":{"timezone":0},
                  "list":[
-                  {"dt":1767225600,"main":{"temp":8.2,"temp_max":10,"temp_min":6},"weather":[{"description":"light rain"}],"pop":20},
+                  {"dt":1767225600,"main":{"temp":8.2,"temp_max":10,"temp_min":6},"weather":[{"description":"light rain"}],"pop":0.20},
                   {"dt":1767236400,"main":{"temp":9.1,"temp_max":11,"temp_min":7},"weather":[{"description":"clear sky"}],"pop":0},
-                  {"dt":1767312000,"main":{"temp":12.0,"temp_max":14,"temp_min":9},"weather":[{"description":"broken clouds"}],"pop":55}]}
+                  {"dt":1767312000,"main":{"temp":12.0,"temp_max":14,"temp_min":9},"weather":[{"description":"broken clouds"}],"pop":0.55}]}
                 """;
             var days = OpenWeatherMapProvider.ParseResponse(json);
             True(days is not null, "parsed");
@@ -1222,8 +1222,212 @@ internal static class Program
             Equal(WeatherCondition.Thunderstorm, WeatherCodes.FromDescription("Thundery outbreaks possible"), "thunder");
         });
 
+        Run("weather hourly metrics use full date not hour offset", () =>
+        {
+            var days = OpenMeteoWeatherProvider.ParseResponse("""
+                {"current":{"time":"2026-10-23T14:15","temperature_2m":16,"apparent_temperature":12,"relative_humidity_2m":0,"is_day":0},
+                "hourly":{"time":["2026-10-22T14:00","2026-10-23T14:00"],"precipitation_probability":[99,0],"uv_index":[9,0]},
+                "daily":{"time":["2026-10-23"],"temperature_2m_max":[17],"temperature_2m_min":[9]}}
+                """);
+            Equal(12.0, days![0].CurrentFeelsLike, "feels like");
+            Equal(0, days[0].CurrentHumidity, "valid zero humidity");
+            Equal(0, days[0].CurrentPrecipitationProbability, "today zero probability");
+            Equal(0.0, days[0].CurrentUvIndex, "today zero UV");
+            Equal(false, days[0].CurrentIsDay, "night");
+        });
+        Run("uapis extended metrics stay optional and daily rain is not current rain", () =>
+        {
+            var today = DateTime.Today.ToString("yyyy-MM-dd");
+            var days = UapisWeatherProvider.ParseResponse($$"""
+                {"weather":"晴","temperature":16,"feels_like":12,"humidity":52,"uv":0,"aqi":106,
+                "forecast":[{"date":"{{today}}","weather_day":"晴","temp_max":17,"temp_min":9,"pop":80}]}
+                """);
+            Equal(12.0, days![0].CurrentFeelsLike, "feels like");
+            Equal(52, days[0].CurrentHumidity, "humidity");
+            Equal(0.0, days[0].CurrentUvIndex, "valid zero UV");
+            Equal(106, days[0].CurrentAqi, "AQI");
+            Equal("CN", days[0].CurrentAqiScale, "AQI standard");
+            Equal(null, days[0].CurrentPrecipitationProbability, "not daily rain");
+        });
+        Run("optional air quality rejects malformed data", () =>
+        {
+            Equal(0, OpenMeteoWeatherProvider.ParseAirQualityResponse("""{"current":{"time":"2026-10-23T14:00","us_aqi":0}}""")!.Value.Aqi, "valid zero");
+            Equal(null, OpenMeteoWeatherProvider.ParseAirQualityResponse("not json"), "bad JSON");
+            Equal(null, OpenMeteoWeatherProvider.ParseAirQualityResponse("""{"current":{"time":"bad","us_aqi":20}}"""), "bad date");
+        });
+        Run("night icon and retry delay are bounded", () =>
+        {
+            Equal("🌙", WeatherCodes.Icon(WeatherCondition.Clear, false), "clear night");
+            Equal(WeatherCodes.Icon(WeatherCondition.Clear), WeatherCodes.Icon(WeatherCondition.Clear, null), "unknown day");
+            Equal(TimeSpan.FromMinutes(2), WeatherService.RetryDelay(1), "first retry");
+            Equal(TimeSpan.FromMinutes(30), WeatherService.RetryDelay(100), "capped retry");
+        });
+
+        Run("weather failures back off automatic requests but force bypasses", () =>
+            WeatherBackoffAsync().GetAwaiter().GetResult());
+        Run("weather cancellation does not advance retry", () =>
+            WeatherCancellationAsync().GetAwaiter().GetResult());
+        Run("weather cache hit keeps the map reference stable", () =>
+            WeatherMapIdentityAsync().GetAwaiter().GetResult());
+        Run("wttr current enrichment preserves zero and rejects invalid humidity", () =>
+        {
+            var today = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var days = WttrInWeatherProvider.ParseResponse($$"""
+                {"current_condition":[{"FeelsLikeC":"-2.5","humidity":"0","uvIndex":"0","windspeedKmph":"12","winddir16Point":"NW"}],
+                 "weather":[{"date":"{{today}}","maxtempC":"8","mintempC":"-3"},{"date":"2099-01-01"}]}
+                """);
+            Equal(-2.5, days![0].CurrentFeelsLike, "feels like");
+            Equal(0, days[0].CurrentHumidity, "zero humidity");
+            Equal(0.0, days[0].CurrentUvIndex, "zero UV");
+            Equal(12.0, days[0].CurrentWindSpeed, "km/h");
+            Equal("NW", days[0].CurrentWindDescription, "direction");
+            Equal(null, days[1].CurrentFeelsLike, "not future current");
+            var invalid = WttrInWeatherProvider.ParseResponse($$"""
+                {"current_condition":[{"humidity":"101","uvIndex":"-1","windspeedKmph":"-2"}],"weather":[{"date":"{{today}}"}]}
+                """);
+            Equal(null, invalid![0].CurrentHumidity, "invalid humidity");
+            Equal(null, invalid[0].CurrentUvIndex, "negative UV");
+            Equal(null, invalid[0].CurrentWindSpeed, "negative wind");
+        });
+        Run("OWM nearest forecast slot enriches metrics in normalized units", () =>
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var days = OpenWeatherMapProvider.ParseResponse($$"""
+                {"city":{"timezone":0},"list":[{"dt":{{now}},"main":{"temp":8,"temp_max":10,"temp_min":5,"feels_like":4,"humidity":61},
+                 "pop":0.42,"wind":{"speed":5,"deg":270},"sys":{"pod":"n"} }]}
+                """);
+            Equal(4.0, days![0].CurrentFeelsLike, "feels like");
+            Equal(61, days[0].CurrentHumidity, "humidity");
+            Equal(42, days[0].CurrentPrecipitationProbability, "ratio converted");
+            Equal(18.0, days[0].CurrentWindSpeed, "m/s to km/h");
+            Equal("270°", days[0].CurrentWindDescription, "direction");
+            Equal(false, days[0].CurrentIsDay, "night forecast");
+            Equal(null, days[0].CurrentUvIndex, "missing UV remains absent");
+        });
+
+        Run("OWM distant forecast slot does not pretend to be current", () =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var distant = now.AddHours(now.Hour >= 4 ? -4 : 4).ToUnixTimeSeconds();
+            var days = OpenWeatherMapProvider.ParseResponse($$"""
+                {"city":{"timezone":0},"list":[{"dt":{{distant}},"main":{"temp":8,"temp_max":10,"temp_min":5,"feels_like":4,"humidity":61},
+                 "pop":0.42,"wind":{"speed":5,"deg":270},"sys":{"pod":"n"} }]}
+                """);
+            Equal(null, days![0].CurrentTemperature, "distant temperature");
+            Equal(null, days[0].CurrentFeelsLike, "distant feels like");
+            Equal(null, days[0].CurrentHumidity, "distant humidity");
+            Equal(null, days[0].CurrentWindSpeed, "distant wind");
+            Equal(null, days[0].CurrentIsDay, "distant day state");
+            Equal(42, days[0].PrecipitationProbability, "daily forecast still retained");
+        });
+
         Console.WriteLine($"{tests} tests, {assertions} assertions, {failures} failures");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static string WeatherTestPath() => Path.Combine(
+        Environment.GetEnvironmentVariable("PI_SCRATCH_DIR") ?? AppContext.BaseDirectory,
+        $"weather-behavior-{Guid.NewGuid():N}.json");
+
+    private static WeatherLocation TestWeatherLocation(double latitude = 39.9) =>
+        new() { Name = "Fixture", Latitude = latitude, Longitude = 116.4 };
+
+    private static async Task WeatherBackoffAsync()
+    {
+        var path = WeatherTestPath();
+        var provider = new ControlledWeatherProvider();
+        var service = new WeatherService(path, [provider]);
+        var location = TestWeatherLocation();
+        try
+        {
+            var before = DateTime.UtcNow;
+            Equal(false, await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.Zero, false), "failed update");
+            Equal(1, provider.Calls, "first attempt");
+            True(service.NextRetryUtc >= before + TimeSpan.FromMinutes(2), "initial retry scheduled");
+            True(service.NextRetryUtc <= DateTime.UtcNow + TimeSpan.FromMinutes(2), "initial retry bounded");
+            var retry = service.NextRetryUtc;
+            Equal(false, await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.Zero, false), "automatic suppressed");
+            Equal(1, provider.Calls, "no second provider call");
+            Equal(retry, service.NextRetryUtc, "suppression does not extend retry");
+            await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.Zero, true);
+            Equal(2, provider.Calls, "forced bypass");
+            True(service.NextRetryUtc >= DateTime.UtcNow + TimeSpan.FromMinutes(3), "second failure increases retry");
+
+            before = DateTime.UtcNow;
+            await service.LoadAsync("Fixture", TestWeatherLocation(40), "auto", null, TimeSpan.Zero, false);
+            Equal(3, provider.Calls, "location change bypasses old retry");
+            True(service.NextRetryUtc >= before + TimeSpan.FromMinutes(2) &&
+                service.NextRetryUtc <= DateTime.UtcNow + TimeSpan.FromMinutes(2), "location resets failure count");
+            before = DateTime.UtcNow;
+            await service.LoadAsync("Fixture", TestWeatherLocation(40), "wttrin", null, TimeSpan.Zero, false);
+            Equal(4, provider.Calls, "provider change bypasses old retry");
+            True(service.NextRetryUtc >= before + TimeSpan.FromMinutes(2) &&
+                service.NextRetryUtc <= DateTime.UtcNow + TimeSpan.FromMinutes(2), "provider resets failure count");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static async Task WeatherCancellationAsync()
+    {
+        var path = WeatherTestPath();
+        var provider = new ControlledWeatherProvider();
+        var service = new WeatherService(path, [provider]);
+        var location = TestWeatherLocation();
+        try
+        {
+            await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.Zero, false);
+            var retry = service.NextRetryUtc;
+            using var cancellation = new CancellationTokenSource();
+            provider.OnCall = token => { cancellation.Cancel(); token.ThrowIfCancellationRequested(); };
+            var canceled = false;
+            try
+            {
+                await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.Zero, true, cancellation.Token);
+            }
+            catch (OperationCanceledException) { canceled = true; }
+            True(canceled, "caller cancellation propagated");
+            Equal(retry, service.NextRetryUtc, "cancellation preserves existing retry");
+            Equal(false, service.IsLoading, "loading released after cancellation");
+            provider.OnCall = null;
+            await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.Zero, false);
+            Equal(2, provider.Calls, "cancellation did not invalidate suppression");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static async Task WeatherMapIdentityAsync()
+    {
+        var path = WeatherTestPath();
+        var provider = new ControlledWeatherProvider { Succeed = true };
+        var service = new WeatherService(path, [provider]);
+        var location = TestWeatherLocation();
+        try
+        {
+            True(await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.FromHours(1), false), "initial load");
+            var map = service.Map;
+            var snapshot = service.Current;
+            Equal(false, await service.LoadAsync("Fixture", location, "auto", null, TimeSpan.FromHours(1), false), "cache hit");
+            True(ReferenceEquals(map, service.Map), "same map instance");
+            True(ReferenceEquals(snapshot, service.Current), "same snapshot instance");
+            Equal(1, provider.Calls, "cache hit skips provider");
+            Equal(DateTime.MinValue, service.NextRetryUtc, "success has no pending retry");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private sealed class ControlledWeatherProvider : IWeatherProvider
+    {
+        public string Name => "Controlled";
+        public int Calls { get; private set; }
+        public bool Succeed { get; set; }
+        public Action<CancellationToken>? OnCall { get; set; }
+        public Task<List<WeatherDay>?> GetDaysAsync(WeatherQuery query, CancellationToken token)
+        {
+            Calls++;
+            OnCall?.Invoke(token);
+            if (!Succeed) throw new HttpRequestException("Fixture failure");
+            return Task.FromResult<List<WeatherDay>?>([new WeatherDay { Date = "2026-10-23", TempMax = 20, TempMin = 10 }]);
+        }
     }
 
     private static async Task ForcedWeatherRefreshAsync()

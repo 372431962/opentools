@@ -120,6 +120,9 @@ internal static class Program
         ThemeSmoke.Run(Run, app);
         WindowSmoke.Run(Run, app);
         CalendarCellFit.Run(Run);
+        WeatherSummarySmoke.Run(Run);
+        var weatherPreview = Environment.GetEnvironmentVariable("WEATHER_PREVIEW_DIR");
+        if (!string.IsNullOrWhiteSpace(weatherPreview)) WeatherSummarySmoke.RenderPreview(weatherPreview);
 
         app.Shutdown();
         Console.WriteLine($"Tests: {tests}, failures: {failures}");

@@ -69,6 +69,8 @@ public partial class MainWindow : Window
     private QuickTranslatePopup? quickPopup;
     private UpdateFlow? updateFlow;
     private WeatherScene? weatherScene;
+    private readonly CancellationTokenSource weatherLifetime = new();
+    private bool isClosing;
 
     [DllImport("user32.dll")]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -87,7 +89,7 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) ApplyWeatherScene();
-            else weatherScene?.Stop();
+            else { weatherScene?.Stop(); WeatherSummary.CloseDetails(); }
         };
         weatherScene = new WeatherScene(WeatherSceneLayer, WeatherParticles, WeatherFlash);
     }
@@ -166,6 +168,7 @@ public partial class MainWindow : Window
         weatherService.LoadFromCache(settings.WeatherCity, settings.WeatherLocation);
         RenderCalendar();
         StartWeather();
+        Microsoft.Win32.SystemEvents.PowerModeChanged += WeatherPowerModeChanged;
         ScheduleNextMidnightRefresh();
         StartCourseReminders();
         // 切语言重建窗口时翻译窗会被搬过来，它的配置引用要跟上新读到的配置对象，
@@ -226,6 +229,10 @@ public partial class MainWindow : Window
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
         // 翻译窗不是本窗口的 Owner，挂件关闭时要一并关掉，否则进程会因“还有窗口”而不退出。
+        isClosing = true;
+        weatherLifetime.Cancel();
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= WeatherPowerModeChanged;
+        WeatherSummary.CloseDetails();
         updateFlow?.Dispose();
         updateFlow = null;
         weatherTimer?.Stop();
@@ -442,6 +449,8 @@ public partial class MainWindow : Window
             todaySummary = $"{todaySummary} · {Loc.Fmt(Loc.EventsDayFormat, eventCount)}";
         TodaySummary.Text = todaySummary;
         Legend.Text = BuildLegendText();
+        WeatherSummary.Update(weatherService?.Current, settings.ShowWeather,
+            weatherService?.IsStale == true, weatherService?.IsLoading == true);
         BindPanels();
         
         ApplyWeatherScene();
@@ -737,7 +746,7 @@ public partial class MainWindow : Window
     /// </summary>
     private UIElement? BuildWeatherLine(WeatherDay weather, DateTime date)
     {
-        var icon = WeatherCodes.Icon(weather.ConditionFor(date));
+        var icon = WeatherCodes.Icon(weather.ConditionFor(date), date.Date == DateTime.Today ? weather.CurrentIsDay : null);
         var temperature = weather.TemperatureFor(date);
         var range = temperature.Length > 0 ? temperature : null;
         if (icon.Length == 0 && range is null) return null;
@@ -745,7 +754,19 @@ public partial class MainWindow : Window
         if (icon.Length == 0) return WeatherText(range, 10);
         var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         line.Children.Add(WeatherText(icon, 11, new Thickness(0, 0, 3, 0)));
-        line.Children.Add(WeatherText(range, 10));
+        if (!(date.Date == DateTime.Today && weather.CurrentTemperature is double live && double.IsFinite(live)) && weather.HasTemperature)
+        {
+            var temperatures = new TextBlock { FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
+            temperatures.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(weather.TempMax)}") { Foreground = new SolidColorBrush(Color.FromRgb(171, 76, 48)) });
+            temperatures.Inlines.Add(new System.Windows.Documents.Run("/"));
+            temperatures.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(weather.TempMin)}°") { Foreground = new SolidColorBrush(Color.FromRgb(43, 112, 153)) });
+            line.Children.Add(temperatures);
+        }
+        else line.Children.Add(WeatherText(range, 10));
+        // 仅用一个小点提示高降水概率，避免再加一行挤占农历与日程。
+        if (weather.PrecipitationProbability is >= 50 and <= 100)
+            line.Children.Add(new TextBlock { Text = "•", FontSize = 10, Foreground = Brushes.SteelBlue,
+                Margin = new Thickness(2, 0, 0, 0), ToolTip = Loc.Fmt(Loc.WeatherPrecipFormat, weather.PrecipitationProbability) });
         return line;
     }
 
@@ -1354,6 +1375,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private void WeatherPowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume && !isClosing && !Dispatcher.HasShutdownStarted)
+            Dispatcher.BeginInvoke(new Action(() => { if (!isClosing) _ = RefreshWeatherAsync(false); }));
+    }
+
+    private async void WeatherSummary_RefreshRequested(object? sender, EventArgs e) => await RefreshWeatherAsync(true);
+
     private void StartWeather(bool forceInitial = false)
     {
         weatherTimer?.Stop();
@@ -1364,8 +1393,8 @@ public partial class MainWindow : Window
             weatherMap = new Dictionary<DateTime, WeatherDay>();
             return;
         }
-        var interval = TimeSpan.FromMinutes(NormalizedRefreshMinutes(settings.WeatherRefreshMinutes));
-        weatherTimer = new DispatcherTimer { Interval = interval };
+        // 每分钟检查到期/退避状态，真正网络刷新仍遵守用户配置的 maxAge。
+        weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         weatherTimer.Tick += (_, _) => _ = RefreshWeatherAsync(false);
         weatherTimer.Start();
         _ = RefreshWeatherAsync(forceInitial);
@@ -1374,15 +1403,18 @@ public partial class MainWindow : Window
     /// <summary>拉天气并重绘。<paramref name="force"/> 用于设置里的“立即更新”。</summary>
     private async Task RefreshWeatherAsync(bool force)
     {
-        if (weatherService is null || !settings.ShowWeather) return;
+        if (isClosing || weatherService is null || !settings.ShowWeather || (weatherService.IsLoading && !force)) return;
         try
         {
             var maxAge = TimeSpan.FromMinutes(NormalizedRefreshMinutes(settings.WeatherRefreshMinutes));
-            await weatherService.LoadAsync(
+            var refresh = weatherService.LoadAsync(
                 settings.WeatherCity, settings.WeatherLocation,
-                settings.WeatherProvider, settings.WeatherApiKey, maxAge, force);
+                settings.WeatherProvider, settings.WeatherApiKey, maxAge, force, weatherLifetime.Token);
+            WeatherSummary.Update(weatherService.Current, settings.ShowWeather, weatherService.IsStale, weatherService.IsLoading);
+            await refresh;
+            if (!isClosing) WeatherSummary.Update(weatherService.Current, settings.ShowWeather, weatherService.IsStale);
             // Map 没变但标记为过期时，也要更新图例，避免把旧城市数据当成实时天气。
-            if (IsLoaded && (!ReferenceEquals(weatherService.Map, renderedWeatherMap) ||
+            if (!isClosing && IsLoaded && (!ReferenceEquals(weatherService.Map, renderedWeatherMap) ||
                 weatherService.IsStale != renderedWeatherStale)) RenderCalendar();
         }
         catch (OperationCanceledException)

@@ -79,11 +79,17 @@ public sealed class OpenWeatherMapProvider : IWeatherProvider
                 {
                     Date = date,
                     Condition = summary.Condition,
-                    // 实况取最接近当前时刻的那一档，3 小时一档已经足够代表「此刻」。
+                    // 这是最近的 3 小时预报档，不是实时观测；只在距现在 3 小时内用于当前摘要。
                     CurrentCondition = isToday && summary.CurrentCondition != WeatherCondition.Unknown
                         ? summary.CurrentCondition
                         : null,
                     CurrentTemperature = isToday ? summary.CurrentTemperature : null,
+                    CurrentFeelsLike = isToday ? bucket.CurrentFeelsLike : null,
+                    CurrentHumidity = isToday ? bucket.CurrentHumidity : null,
+                    CurrentPrecipitationProbability = isToday ? bucket.CurrentPrecipitation : null,
+                    CurrentWindSpeed = isToday ? bucket.CurrentWindSpeed : null,
+                    CurrentWindDescription = isToday ? bucket.CurrentWindDescription : null,
+                    CurrentIsDay = isToday ? bucket.CurrentIsDay : null,
                     TempMax = summary.Max,
                     TempMin = summary.Min,
                     // 一天里任一档有雨就值得带伞，取当天最大值而不是正午那一档。
@@ -145,6 +151,20 @@ public sealed class OpenWeatherMapProvider : IWeatherProvider
         private long currentDistance = long.MaxValue;
         private int precipitation = -1;
 
+        private bool HasNearbySlot => currentDistance <= 3 * 60 * 60;
+        private double? feelsLike;
+        private int? humidity;
+        private int? slotPrecipitation;
+        private double? windSpeed;
+        private string? windDescription;
+        private bool? isDay;
+        public double? CurrentFeelsLike => HasNearbySlot ? feelsLike : null;
+        public int? CurrentHumidity => HasNearbySlot ? humidity : null;
+        public int? CurrentPrecipitation => HasNearbySlot ? slotPrecipitation : null;
+        public double? CurrentWindSpeed => HasNearbySlot ? windSpeed : null;
+        public string? CurrentWindDescription => HasNearbySlot ? windDescription : null;
+        public bool? CurrentIsDay => HasNearbySlot ? isDay : null;
+
         public void Add(JsonElement item, int localHour, long distanceFromNow)
         {
             var (maxValue, minValue, temperature) = Temperatures(item);
@@ -164,15 +184,29 @@ public sealed class OpenWeatherMapProvider : IWeatherProvider
                 currentDistance = distanceFromNow;
                 current = condition;
                 currentTemperature = temperature;
+                var main = item.TryGetProperty("main", out var mainValue) && mainValue.ValueKind == JsonValueKind.Object ? mainValue : default;
+                feelsLike = Number(main, "feels_like");
+                var humidityValue = Number(main, "humidity");
+                humidity = humidityValue is >= 0 and <= 100 && humidityValue == Math.Truncate(humidityValue.Value)
+                    ? (int)humidityValue.Value : null;
+                slotPrecipitation = Probability(item);
+                var wind = item.TryGetProperty("wind", out var windValue) && windValue.ValueKind == JsonValueKind.Object ? windValue : default;
+                var speed = Number(wind, "speed");
+                windSpeed = speed is >= 0 && double.IsFinite(speed.Value * 3.6) ? speed.Value * 3.6 : null;
+                var direction = Number(wind, "deg");
+                windDescription = direction is >= 0 and <= 360 ? $"{direction.Value.ToString("0", CultureInfo.InvariantCulture)}°" : null;
+                isDay = item.TryGetProperty("sys", out var sys) && sys.ValueKind == JsonValueKind.Object
+                    ? Text(sys, "pod") switch { "d" => true, "n" => false, _ => null } : null;
             }
 
             if (Probability(item) is int value) precipitation = Math.Max(precipitation, value);
         }
 
         public (WeatherCondition Condition, WeatherCondition CurrentCondition, double? CurrentTemperature,
-            double Max, double Min, int Precipitation) Summarize() =>
-            (midday, current, double.IsFinite(currentTemperature) ? currentTemperature : null,
-                max, min, precipitation);
+            double Max, double Min, int? Precipitation) Summarize() =>
+            (midday, HasNearbySlot ? current : WeatherCondition.Unknown,
+                HasNearbySlot && double.IsFinite(currentTemperature) ? currentTemperature : null,
+                max, min, precipitation >= 0 ? precipitation : null);
     }
 
     private static (double Max, double Min, double Temperature) Temperatures(JsonElement item)
@@ -193,15 +227,14 @@ public sealed class OpenWeatherMapProvider : IWeatherProvider
             : WeatherCodes.FromDescription(Text(first, "description"));
     }
 
+    // OWM 的 pop 为 0..1，比率转换成 UI 使用的百分数，不能按整数直接读。
     private static int? Probability(JsonElement item) =>
-        item.TryGetProperty("pop", out var value) && value.ValueKind == JsonValueKind.Number &&
-        value.TryGetInt32(out var number)
-            ? number
-            : null;
+        Number(item, "pop") is double value && value >= 0 && value <= 1
+            ? (int)Math.Round(value * 100) : null;
 
     private static double? Number(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
-        value.TryGetDouble(out var number)
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetDouble(out var number) && double.IsFinite(number)
             ? number
             : null;
 

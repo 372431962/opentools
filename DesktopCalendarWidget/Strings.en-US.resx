@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -213,6 +213,23 @@ The existing local data is still in use.</value></data>
   <data name="WeatherSnow" xml:space="preserve"><value>Snow</value></data>
   <data name="WeatherThunderstorm" xml:space="preserve"><value>Thunderstorm</value></data>
   <data name="WeatherUnknown" xml:space="preserve"><value>Unknown</value></data>
+
+  <!-- Weather summary and details -->
+  <data name="WeatherDetailsTip" xml:space="preserve"><value>View today's details and upcoming forecast</value></data>
+  <data name="WeatherRefreshButton" xml:space="preserve"><value>↻ Refresh</value></data>
+  <data name="WeatherNoDataHint" xml:space="preserve"><value>No weather data yet. Refresh to get the weather.</value></data>
+  <data name="WeatherTodayUnavailable" xml:space="preserve"><value>Today's weather is unavailable</value></data>
+  <data name="WeatherForecastHeading" xml:space="preserve"><value>Forecast · starting today</value></data>
+  <data name="WeatherHighFormat" xml:space="preserve"><value>High {0}°</value></data>
+  <data name="WeatherLowFormat" xml:space="preserve"><value>Low {0}°</value></data>
+  <data name="WeatherFeelsLikeFormat" xml:space="preserve"><value>Feels {0}°</value></data>
+  <data name="WeatherFeelsLikeLabel" xml:space="preserve"><value>Feels like now</value></data>
+  <data name="WeatherHumidityLabel" xml:space="preserve"><value>Current humidity</value></data>
+  <data name="WeatherUvLabel" xml:space="preserve"><value>Current UV index</value></data>
+  <data name="WeatherHourlyPrecipLabel" xml:space="preserve"><value>Current-period precipitation chance</value></data>
+  <data name="WeatherWindLabel" xml:space="preserve"><value>Current wind</value></data>
+  <data name="WeatherDailyPrecipFormat" xml:space="preserve"><value>Daily precipitation chance {0}%</value></data>
+  <data name="WeatherFetchedFormat" xml:space="preserve"><value>Updated {0} (local time)</value></data>
 
   <!-- Auto update -->
   <data name="MenuCheckUpdate" xml:space="preserve"><value>Check for updates...</value></data>

@@ -32,6 +32,12 @@ public sealed class WeatherService
 
     private readonly string cachePath;
     private readonly List<IWeatherProvider> providers;
+    private string? lastRequestKey;
+    private int consecutiveFailures;
+    public DateTime NextRetryUtc { get; private set; }
+
+    public static TimeSpan RetryDelay(int failures) => TimeSpan.FromMinutes(
+        Math.Min(30, 2 * Math.Pow(2, Math.Clamp(failures - 1, 0, 4))));
 
     /// <summary>同一进程内串行化刷新：缓存文件只有一个，两个实例同时写会互相覆盖。</summary>
     private readonly SemaphoreSlim refreshGate = new(1, 1);
@@ -129,35 +135,49 @@ public sealed class WeatherService
         TimeSpan maxAge, bool force, CancellationToken token = default)
     {
         if (IsLoading && !force) return false;
-        var wanted = string.IsNullOrWhiteSpace(city) ? DefaultCity : city.Trim();
-        var cached = await ReadCacheAsync();
-        token.ThrowIfCancellationRequested();
-        var hasLocation = location?.HasCoordinates == true;
-        var cacheMatches = cached is not null && (hasLocation
-            ? CoordinatesMatch(cached.Latitude, cached.Longitude, location!.Latitude, location.Longitude)
-            : string.Equals(cached.City, wanted, StringComparison.OrdinalIgnoreCase));
-        if (cacheMatches)
-        {
-            SetCurrent(cached!);
-            IsStale = false;
-            if (!force && DateTime.UtcNow - cached!.FetchedAtUtc < maxAge) return false;
-        }
-
         await refreshGate.WaitAsync(token);
         IsLoading = true;
         try
         {
+            var wanted = string.IsNullOrWhiteSpace(city) ? DefaultCity : city.Trim();
+            var requestKey = FormattableString.Invariant($"{wanted}|{location?.Latitude}|{location?.Longitude}|{provider}|{openWeatherMapKey}");
+            var sameRequest = lastRequestKey == requestKey;
+            if (!sameRequest) { consecutiveFailures = 0; NextRetryUtc = DateTime.MinValue; }
+            lastRequestKey = requestKey;
+            var cached = Current ?? await ReadCacheAsync();
+            token.ThrowIfCancellationRequested();
+            var hasLocation = location?.HasCoordinates == true;
+            var cacheMatches = cached is not null && (hasLocation
+                ? CoordinatesMatch(cached.Latitude, cached.Longitude, location!.Latitude, location.Longitude)
+                : string.Equals(cached.City, wanted, StringComparison.OrdinalIgnoreCase));
+            if (cacheMatches)
+            {
+                SetCurrent(cached!);
+                if (!force && DateTime.UtcNow - cached!.FetchedAtUtc < maxAge)
+                {
+                    IsStale = false;
+                    return false;
+                }
+            }
+            if (!force && sameRequest && DateTime.UtcNow < NextRetryUtc) return false;
             var (resolvedLatitude, resolvedLongitude) = hasLocation
                 ? ((double?)location!.Latitude, (double?)location.Longitude)
                 : await ResolveCoordinateAsync(wanted, cached, token);
             var queryCity = hasLocation && !string.IsNullOrWhiteSpace(location!.Name) ? location.Name : wanted;
             var query = new WeatherQuery(queryCity, resolvedLatitude, resolvedLongitude);
-            foreach (var source in providers.Count > 0 ? providers : BuildProviders(provider, openWeatherMapKey))
+            var sources = providers.Count > 0 ? providers : BuildProviders(provider, openWeatherMapKey);
+            // 自动模式优先最近成功的源；手动指定源仍严格遵守用户选择。
+            if (providers.Count == 0 && (provider is null or SettingAuto || !new[]
+                { SettingUapis, SettingOpenWeatherMap, SettingOpenMeteo, SettingWttrIn }.Contains(provider)))
+                sources = sources.OrderByDescending(x => cacheMatches && x.Name == cached!.Provider).ToList();
+            foreach (var source in sources)
             {
                 List<WeatherDay>? days;
                 try
                 {
-                    days = await source.GetDaysAsync(query, token);
+                    using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    attempt.CancelAfter(TimeSpan.FromSeconds(10));
+                    days = await source.GetDaysAsync(query, attempt.Token);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -183,10 +203,14 @@ public sealed class WeatherService
                 token.ThrowIfCancellationRequested();
                 SetCurrent(snapshot);
                 IsStale = false;
+                consecutiveFailures = 0;
+                NextRetryUtc = DateTime.MinValue;
                 return true;
             }
             // 全都失败了：继续用旧快照，但标成过期数据，界面上要说明这不是当前城市的实时天气。
             IsStale = Current is not null && Current.Days.Count > 0;
+            consecutiveFailures++;
+            NextRetryUtc = DateTime.UtcNow + RetryDelay(consecutiveFailures);
             return false;
         }
         finally
@@ -429,6 +453,7 @@ public sealed class WeatherService
 
     private void SetCurrent(WeatherSnapshot snapshot)
     {
+        if (ReferenceEquals(Current, snapshot)) return;
         Current = snapshot;
         Map = snapshot.ToMap();
     }

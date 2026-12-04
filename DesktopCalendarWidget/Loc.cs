@@ -222,6 +222,23 @@ internal static class Loc
     public static string WeatherThunderstorm => Get(nameof(WeatherThunderstorm));
     public static string WeatherUnknown => Get(nameof(WeatherUnknown));
 
+    // 天气摘要与详情
+    public static string WeatherDetailsTip => Get(nameof(WeatherDetailsTip));
+    public static string WeatherRefreshButton => Get(nameof(WeatherRefreshButton));
+    public static string WeatherNoDataHint => Get(nameof(WeatherNoDataHint));
+    public static string WeatherTodayUnavailable => Get(nameof(WeatherTodayUnavailable));
+    public static string WeatherForecastHeading => Get(nameof(WeatherForecastHeading));
+    public static string WeatherHighFormat => Get(nameof(WeatherHighFormat));
+    public static string WeatherLowFormat => Get(nameof(WeatherLowFormat));
+    public static string WeatherFeelsLikeFormat => Get(nameof(WeatherFeelsLikeFormat));
+    public static string WeatherFeelsLikeLabel => Get(nameof(WeatherFeelsLikeLabel));
+    public static string WeatherHumidityLabel => Get(nameof(WeatherHumidityLabel));
+    public static string WeatherUvLabel => Get(nameof(WeatherUvLabel));
+    public static string WeatherHourlyPrecipLabel => Get(nameof(WeatherHourlyPrecipLabel));
+    public static string WeatherWindLabel => Get(nameof(WeatherWindLabel));
+    public static string WeatherDailyPrecipFormat => Get(nameof(WeatherDailyPrecipFormat));
+    public static string WeatherFetchedFormat => Get(nameof(WeatherFetchedFormat));
+
     // 自动更新
     public static string SectionUpdate => Get(nameof(SectionUpdate));
     public static string UpdateCurrentVersionFormat => Get(nameof(UpdateCurrentVersionFormat));

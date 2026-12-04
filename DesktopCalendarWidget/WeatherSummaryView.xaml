@@ -1,0 +1,82 @@
+<UserControl x:Class="DesktopCalendarWidget.WeatherSummaryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:DesktopCalendarWidget"
+             FontFamily="{StaticResource AppFont}" Foreground="{StaticResource Ink}"
+             Focusable="False" Visibility="Collapsed" PreviewKeyDown="OnPreviewKeyDown"
+             Unloaded="OnUnloaded">
+    <UserControl.Resources>
+        <!-- Temperature is the only extra color pair: warm highs and cool lows. -->
+        <SolidColorBrush x:Key="WeatherCoolInk" Color="#39748D"/>
+    </UserControl.Resources>
+    <Grid>
+        <Button x:Name="SummaryButton" Style="{StaticResource WidgetButton}"
+                Padding="9,3" MaxHeight="50" HorizontalContentAlignment="Stretch"
+                ToolTip="{x:Static local:Loc.WeatherDetailsTip}" Click="OnSummaryClick">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="SummaryPrimary" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{StaticResource Ink}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="SummarySecondary" FontSize="11"
+                               Foreground="{StaticResource WidgetMutedInk}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="›" FontSize="22" Margin="9,0,0,0"
+                           VerticalAlignment="Center" Foreground="{StaticResource WidgetMutedInk}"/>
+            </Grid>
+        </Button>
+        <Popup x:Name="DetailsPopup" PlacementTarget="{Binding ElementName=SummaryButton}"
+               Placement="Bottom" VerticalOffset="5" StaysOpen="False"
+               AllowsTransparency="True" Opened="OnDetailsOpened">
+            <!-- PanelBackground is opaque; WidgetSurface deliberately is not. -->
+            <Border x:Name="DetailsSurface" Width="380" Padding="16"
+                    Background="{StaticResource PanelBackground}"
+                    BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10"
+                    TextElement.FontFamily="{StaticResource AppFont}"
+                    TextElement.Foreground="{StaticResource Ink}"
+                    PreviewKeyDown="OnPreviewKeyDown"
+                    KeyboardNavigation.TabNavigation="Cycle">
+                <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="DetailsCity" FontSize="16" FontWeight="SemiBold"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button x:Name="RefreshButton" Grid.Column="1" Padding="9,5"
+                                    Content="{x:Static local:Loc.WeatherRefreshButton}"
+                                    Click="OnRefreshClick"/>
+                        </Grid>
+                        <TextBlock x:Name="DetailsCurrent" FontSize="22" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" Margin="0,0,0,5"/>
+                        <TextBlock x:Name="DetailsTodayRange" FontSize="12" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="EmptyMessage" Text="{x:Static local:Loc.WeatherNoDataHint}"
+                                   FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource MutedInk}"
+                                   Margin="0,0,0,12"/>
+                        <WrapPanel x:Name="MetricsPanel" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="ForecastHeading" Text="{x:Static local:Loc.WeatherForecastHeading}"
+                                   FontSize="12" FontWeight="SemiBold" Margin="0,8,0,5"/>
+                        <StackPanel x:Name="ForecastPanel"/>
+                        <Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0"
+                                Margin="0,12,0,0" Padding="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="SourceText" FontSize="10.5" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedInk}"/>
+                                <TextBlock x:Name="FetchedText" FontSize="10.5" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedInk}" Margin="0,3,0,0"/>
+                                <TextBlock x:Name="StatusText" FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{StaticResource Accent}" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

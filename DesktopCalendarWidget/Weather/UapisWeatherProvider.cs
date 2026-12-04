@@ -20,9 +20,7 @@ public sealed class UapisWeatherProvider : IWeatherProvider
     /// <summary>
     /// 纯函数：构造请求 URL，城市名按查询串转义。
     ///
-    /// extended 与 forecast 都被官方标成需计费的扩展模块。extended 返回的体感温度、能见度、
-    /// 气压、紫外线、空气质量挂件一个都没用到，只保留 forecast 能省一次调用的额度；
-    /// 需要其中某项时再打开。
+    /// extended 提供体感温度、紫外线及空气质量；forecast 提供多日预报。
     /// </summary>
     public static string BuildUrl(string city) =>
         $"https://uapis.cn/api/v1/misc/weather?city={Uri.EscapeDataString(city.Trim())}" +
@@ -65,9 +63,17 @@ public sealed class UapisWeatherProvider : IWeatherProvider
                     CurrentTemperature = string.Equals(date, today, StringComparison.Ordinal)
                         ? currentTemperature is double value && double.IsFinite(value) ? value : null
                         : null,
+                    CurrentFeelsLike = date == today ? Number(root, "feels_like") : null,
+                    CurrentHumidity = date == today ? BoundedInteger(root, "humidity", 100) : null,
+                    CurrentUvIndex = date == today ? Nonnegative(root, "uv") : null,
+                    CurrentAqi = date == today ? BoundedInteger(root, "aqi", 500) : null,
+                    CurrentAqiScale = date == today && BoundedInteger(root, "aqi", 500) is not null ? "CN" : null,
+                    CurrentWindDescription = date == today ? WindDescription(root) : null,
+                    CurrentIsDay = date == today ? IsDay(item) : null,
+                    // 日预报 pop 不能冒充当前降雨概率。
                     TempMax = Number(item, "temp_max") ?? double.NaN,
                     TempMin = Number(item, "temp_min") ?? double.NaN,
-                    PrecipitationProbability = Integer(item, "pop")
+                    PrecipitationProbability = BoundedInteger(item, "pop", 100)
                 });
             }
             return days.Count == 0 ? null : days;
@@ -93,15 +99,38 @@ public sealed class UapisWeatherProvider : IWeatherProvider
             ? value.GetString()
             : null;
 
-    private static double? Number(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
-        value.TryGetDouble(out var number)
-            ? number
-            : null;
+    private static string? WindDescription(JsonElement root)
+    {
+        var parts = new[] { Text(root, "wind_direction"), Text(root, "wind_power") }
+            .Where(value => !string.IsNullOrWhiteSpace(value));
+        var description = string.Join(" ", parts);
+        return description.Length == 0 ? null : description;
+    }
 
-    private static int? Integer(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
-        value.TryGetInt32(out var number)
-            ? number
-            : null;
+    private static bool? IsDay(JsonElement day)
+    {
+        if (!TimeOnly.TryParse(Text(day, "sunrise"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var sunrise) ||
+            !TimeOnly.TryParse(Text(day, "sunset"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var sunset) ||
+            sunrise >= sunset) return null;
+        var now = TimeOnly.FromDateTime(DateTime.Now);
+        return now >= sunrise && now < sunset;
+    }
+
+    private static double? Nonnegative(JsonElement item, string name) =>
+        Number(item, name) is double value && value >= 0 ? value : null;
+
+    private static int? BoundedInteger(JsonElement item, string name, int maximum) =>
+        Number(item, name) is double value && value >= 0 && value <= maximum && value == Math.Truncate(value)
+            ? (int)value : null;
+
+    private static double? Number(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var value)) return null;
+        double number;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out number) && double.IsFinite(number)) return number;
+        return value.ValueKind == JsonValueKind.String &&
+            double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number) && double.IsFinite(number)
+                ? number : null;
+    }
+
 }

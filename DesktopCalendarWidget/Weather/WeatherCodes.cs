@@ -58,6 +58,15 @@ public static class WeatherCodes
     private static bool Contains(string text, params string[] keywords) =>
         keywords.Any(keyword => text.Contains(keyword, StringComparison.Ordinal));
 
+    public static string Icon(WeatherCondition condition, bool? isDay) => isDay == false
+        ? condition switch
+        {
+            WeatherCondition.Clear => "🌙",
+            WeatherCondition.PartlyCloudy => "☁️",
+            _ => Icon(condition)
+        }
+        : Icon(condition);
+
     public static string Icon(WeatherCondition condition) => condition switch
     {
         WeatherCondition.Clear => "\u2600\uFE0F",

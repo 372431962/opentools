@@ -36,6 +36,9 @@ public sealed class WttrInWeatherProvider : IWeatherProvider
 
             var currentCondition = WeatherCodes.FromDescription(DescribeCurrent(document.RootElement));
             var currentTemperature = CurrentTemperature(document.RootElement);
+            var current = document.RootElement.TryGetProperty("current_condition", out var observations) &&
+                observations.ValueKind == JsonValueKind.Array && observations.GetArrayLength() > 0 &&
+                observations[0].ValueKind == JsonValueKind.Object ? observations[0] : (JsonElement?)null;
             var days = new List<WeatherDay>();
             foreach (var item in weather.EnumerateArray())
             {
@@ -55,6 +58,13 @@ public sealed class WttrInWeatherProvider : IWeatherProvider
                     // 就是今天，但接口的起始日取决于请求时刻，跨时区或临近午夜时不一定。
                     CurrentCondition = IsToday(normalizedDate) && currentCondition != WeatherCondition.Unknown ? currentCondition : null,
                     CurrentTemperature = IsToday(normalizedDate) ? currentTemperature : null,
+                    CurrentFeelsLike = IsToday(normalizedDate) ? Metric(current, "FeelsLikeC") : null,
+                    CurrentHumidity = IsToday(normalizedDate) ? Humidity(current) : null,
+                    CurrentUvIndex = IsToday(normalizedDate) ? NonnegativeMetric(current, "uvIndex") : null,
+                    CurrentWindSpeed = IsToday(normalizedDate) ? NonnegativeMetric(current, "windspeedKmph") : null,
+                    CurrentWindDescription = IsToday(normalizedDate) && current is JsonElement observation &&
+                        observation.TryGetProperty("winddir16Point", out var direction) && direction.ValueKind == JsonValueKind.String
+                            ? direction.GetString() : null,
                     TempMax = DoubleValue(item, "maxtempC"),
                     TempMin = DoubleValue(item, "mintempC")
                 });
@@ -126,6 +136,15 @@ public sealed class WttrInWeatherProvider : IWeatherProvider
             ? value.GetString()
             : null;
     }
+
+    private static double? Metric(JsonElement? current, string name) =>
+        current is JsonElement item && DoubleValue(item, name) is double value && double.IsFinite(value) ? value : null;
+
+    private static double? NonnegativeMetric(JsonElement? current, string name) =>
+        Metric(current, name) is double value && value >= 0 ? value : null;
+
+    private static int? Humidity(JsonElement? current) =>
+        Metric(current, "humidity") is double value && value >= 0 && value <= 100 && value == Math.Truncate(value) ? (int)value : null;
 
     private static double DoubleValue(JsonElement item, string name)
     {

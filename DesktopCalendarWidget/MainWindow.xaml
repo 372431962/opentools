@@ -30,7 +30,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
                 <Grid x:Name="CalendarHost">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid MouseLeftButtonDown="Header_MouseLeftButtonDown">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -43,13 +43,14 @@
                             <Button Style="{StaticResource IconButton}" Content="⋯" FontSize="22" Click="MenuButton_Click" ToolTip="{x:Static loc:Loc.MenuButtonTip}"/>
                         </StackPanel>
                     </Grid>
-                    <Grid Grid.Row="1" Margin="0,16,0,8" Background="Transparent">
+                    <local:WeatherSummaryView x:Name="WeatherSummary" Grid.Row="1" Margin="0,8,0,0" RefreshRequested="WeatherSummary_RefreshRequested"/>
+                    <Grid Grid.Row="2" Margin="0,8,0,8" Background="Transparent">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <Button Style="{StaticResource IconButton}" Content="‹" FontSize="26" Click="PreviousButton_Click" ToolTip="{x:Static loc:Loc.PreviousMonthTip}"/>
                         <TextBlock x:Name="MonthCaption" Grid.Column="1" VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource WidgetMutedInk}"/>
                         <Button Style="{StaticResource IconButton}" Grid.Column="2" Content="›" FontSize="26" HorizontalAlignment="Right" Click="NextButton_Click" ToolTip="{x:Static loc:Loc.NextMonthTip}"/>
                     </Grid>
-                    <Grid x:Name="CalendarGrid" Grid.Row="2" RenderTransformOrigin="0.5,0.5">
+                    <Grid x:Name="CalendarGrid" Grid.Row="3" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
                             <TranslateTransform x:Name="calendarShift"/>
                         </Grid.RenderTransform>
@@ -64,7 +65,7 @@
                         这边够看四条日程。窗口从 820 加高到 940 就是为了同时满足两边，
                         不再让摘要区跟日历格子抢高度。
                     -->
-                    <Grid x:Name="BottomPanelHost" Grid.Row="3" Height="150" Margin="0,10,0,0">
+                    <Grid x:Name="BottomPanelHost" Grid.Row="4" Height="150" Margin="0,10,0,0">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <Border Height="1" Background="{StaticResource Border}"/>
                         <local:DayAgendaPanel x:Name="BottomPanel" Grid.Row="1" Margin="0,8,0,0"/>

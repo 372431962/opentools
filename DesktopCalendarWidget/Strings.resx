@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -213,6 +213,23 @@
   <data name="WeatherSnow" xml:space="preserve"><value>雪</value></data>
   <data name="WeatherThunderstorm" xml:space="preserve"><value>雷阵雨</value></data>
   <data name="WeatherUnknown" xml:space="preserve"><value>未知</value></data>
+
+  <!-- 天气摘要与详情 -->
+  <data name="WeatherDetailsTip" xml:space="preserve"><value>查看今日详情与近日预报</value></data>
+  <data name="WeatherRefreshButton" xml:space="preserve"><value>↻ 刷新</value></data>
+  <data name="WeatherNoDataHint" xml:space="preserve"><value>暂无天气数据，点击刷新获取天气。</value></data>
+  <data name="WeatherTodayUnavailable" xml:space="preserve"><value>暂无今日天气</value></data>
+  <data name="WeatherForecastHeading" xml:space="preserve"><value>近日预报 · 从今天起</value></data>
+  <data name="WeatherHighFormat" xml:space="preserve"><value>高 {0}°</value></data>
+  <data name="WeatherLowFormat" xml:space="preserve"><value>低 {0}°</value></data>
+  <data name="WeatherFeelsLikeFormat" xml:space="preserve"><value>体感 {0}°</value></data>
+  <data name="WeatherFeelsLikeLabel" xml:space="preserve"><value>当前体感</value></data>
+  <data name="WeatherHumidityLabel" xml:space="preserve"><value>当前湿度</value></data>
+  <data name="WeatherUvLabel" xml:space="preserve"><value>当前紫外线指数</value></data>
+  <data name="WeatherHourlyPrecipLabel" xml:space="preserve"><value>当前时段降水概率</value></data>
+  <data name="WeatherWindLabel" xml:space="preserve"><value>当前风况</value></data>
+  <data name="WeatherDailyPrecipFormat" xml:space="preserve"><value>全天降水概率 {0}%</value></data>
+  <data name="WeatherFetchedFormat" xml:space="preserve"><value>更新于 {0}（本地时间）</value></data>
 
   <!-- 自动更新 -->
   <data name="MenuCheckUpdate" xml:space="preserve"><value>检查更新…</value></data>

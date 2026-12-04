@@ -60,6 +60,19 @@ public sealed class WeatherDay
     /// 上会直接抛异常，而这个字段要能进出测试用的序列化器。
     /// </summary>
     public double? CurrentTemperature { get; set; }
+    // 新字段可空，兼容旧缓存；缺测不能伪装成 0。
+    public double? CurrentFeelsLike { get; set; }
+    public int? CurrentHumidity { get; set; }
+    public double? CurrentUvIndex { get; set; }
+    public int? CurrentPrecipitationProbability { get; set; }
+    /// <summary>公里/小时；解析时统一单位。</summary>
+    public double? CurrentWindSpeed { get; set; }
+    public string? CurrentWindDescription { get; set; }
+    public int? CurrentAqi { get; set; }
+    /// <summary>CN / US，不同标准不能套用相同污染等级。</summary>
+    public string? CurrentAqiScale { get; set; }
+    public bool? CurrentIsDay { get; set; }
+
     /// <summary>按日历日期选择现象：当天优先实时观测，其他日期使用日预报。</summary>
     public WeatherCondition ConditionFor(DateTime date) => date.Date == DateValue && CurrentCondition.HasValue
         ? CurrentCondition.Value

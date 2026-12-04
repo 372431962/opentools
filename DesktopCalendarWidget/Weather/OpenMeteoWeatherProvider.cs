@@ -51,7 +51,9 @@ public sealed class OpenMeteoWeatherProvider : IWeatherProvider
         $"&longitude={longitude.ToString("0.####", CultureInfo.InvariantCulture)}" +
         // current 要带上 temperature_2m：只有 weather_code 的话，「今天」那格只能显示
         // 当日最高温（36℃），而此刻体感 30℃，用户会以为数据不准。
-        "&current=weather_code,temperature_2m" +
+        "&current=weather_code,temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,is_day" +
+        // 全量 hourly 保留与 daily 相同的历史范围；必须用完整日期和小时匹配，不能按小时下标。
+        "&hourly=precipitation_probability,uv_index&wind_speed_unit=kmh" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
         $"&timezone=auto&past_days={PastDays}&forecast_days={ForecastDays}";
 
@@ -105,6 +107,26 @@ public sealed class OpenMeteoWeatherProvider : IWeatherProvider
                 {
                     if (currentCode is int liveCode) day.CurrentCondition = WeatherCodes.FromWmo(liveCode);
                     if (currentTemperature is double liveTemperature) day.CurrentTemperature = liveTemperature;
+                    if (current is JsonElement metrics)
+                    {
+                        day.CurrentFeelsLike = DoubleProperty(metrics, "apparent_temperature");
+                        day.CurrentHumidity = Bounded(NumberProperty(metrics, "relative_humidity_2m"), 100);
+                        day.CurrentWindSpeed = Nonnegative(DoubleProperty(metrics, "wind_speed_10m"));
+                        var direction = DoubleProperty(metrics, "wind_direction_10m");
+                        day.CurrentWindDescription = direction is >= 0 and <= 360
+                            ? $"{direction.Value.ToString("0", CultureInfo.InvariantCulture)}°" : null;
+                        day.CurrentIsDay = NumberProperty(metrics, "is_day") switch { 1 => true, 0 => false, _ => null };
+                        if (document.RootElement.TryGetProperty("hourly", out var hourly) && hourly.ValueKind == JsonValueKind.Object &&
+                            metrics.TryGetProperty("time", out var currentTime) && currentTime.ValueKind == JsonValueKind.String)
+                        {
+                            var index = MatchingHour(hourly, currentTime.GetString());
+                            if (index >= 0)
+                            {
+                                day.CurrentPrecipitationProbability = Bounded(IntAt(ArrayProperty(hourly, "precipitation_probability"), index), 100);
+                                day.CurrentUvIndex = Nonnegative(DoubleAt(ArrayProperty(hourly, "uv_index"), index));
+                            }
+                        }
+                    }
                 }
                 if (day.DateValue != DateTime.MinValue) days.Add(day);
             }
@@ -128,8 +150,65 @@ public sealed class OpenMeteoWeatherProvider : IWeatherProvider
     {
         if (query.Latitude is not double latitude || query.Longitude is not double longitude) return null;
         var json = await WeatherHttp.GetStringAsync(BuildUrl(latitude, longitude), token);
-        return ParseResponse(json);
+        var days = ParseResponse(json);
+        if (days is not { Count: > 0 }) return days;
+
+        // 空气质量是可选补充；仅此源调用，独立超时，失败不影响主天气响应。
+        using var optionalTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        optionalTimeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            var air = ParseAirQualityResponse(await WeatherHttp.GetStringAsync(BuildAirQualityUrl(latitude, longitude), optionalTimeout.Token));
+            if (air is { } quality && days.FirstOrDefault(day => day.Date == quality.Date) is { } today)
+            {
+                today.CurrentAqi = quality.Aqi;
+                today.CurrentAqiScale = "US";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.IO.IOException)
+        {
+            // 即便可选请求超时或被取消，已经得到的天气仍可使用。
+        }
+        return days;
     }
+
+    public static string BuildAirQualityUrl(double latitude, double longitude) =>
+        "https://air-quality-api.open-meteo.com/v1/air-quality" +
+        $"?latitude={latitude.ToString("0.####", CultureInfo.InvariantCulture)}" +
+        $"&longitude={longitude.ToString("0.####", CultureInfo.InvariantCulture)}&current=us_aqi&timezone=auto";
+
+    public static (string Date, int Aqi)? ParseAirQualityResponse(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (!document.RootElement.TryGetProperty("current", out var current) || current.ValueKind != JsonValueKind.Object ||
+                !current.TryGetProperty("time", out var time) || time.ValueKind != JsonValueKind.String ||
+                !DateTime.TryParse(time.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+                DoubleProperty(current, "us_aqi") is not double aqi || aqi < 0 || aqi > 500) return null;
+            return (date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), (int)Math.Round(aqi));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static int MatchingHour(JsonElement hourly, string? currentTime)
+    {
+        if (!DateTime.TryParse(currentTime, CultureInfo.InvariantCulture, DateTimeStyles.None, out var current) ||
+            ArrayProperty(hourly, "time") is not JsonElement times) return -1;
+        for (var i = 0; i < times.GetArrayLength(); i++)
+        {
+            if (times[i].ValueKind == JsonValueKind.String &&
+                DateTime.TryParse(times[i].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var hour) &&
+                hour.Date == current.Date && hour.Hour == current.Hour) return i;
+        }
+        return -1;
+    }
+
+    private static int? Bounded(int? value, int maximum) => value >= 0 && value <= maximum ? value : null;
+    private static double? Nonnegative(double? value) => value is double number && double.IsFinite(number) && number >= 0 ? number : null;
 
     private static JsonElement? ArrayProperty(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array ? value : null;
@@ -139,7 +218,7 @@ public sealed class OpenMeteoWeatherProvider : IWeatherProvider
             : null;
 
     private static double? DoubleProperty(JsonElement value, string name) =>
-        value.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.Number && item.TryGetDouble(out var parsed)
+        value.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.Number && item.TryGetDouble(out var parsed) && double.IsFinite(parsed)
             ? parsed
             : null;
 
